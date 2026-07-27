@@ -1,12 +1,17 @@
 package com.melikecakmakoglu.analog_lab
 
+import android.Manifest
 import android.content.ContentValues
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.StatFs
 import android.provider.MediaStore
+import android.provider.Settings
 import androidx.core.content.FileProvider
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -15,6 +20,15 @@ import java.io.FileInputStream
 
 class MainActivity : FlutterActivity() {
     private val channelName = "analog_lab/media"
+    private val storagePermissionRequest = 4201
+    private var pendingGallerySave: PendingGallerySave? = null
+
+    private data class PendingGallerySave(
+        val path: String,
+        val displayName: String,
+        val mimeType: String,
+        val result: MethodChannel.Result,
+    )
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -29,7 +43,27 @@ class MainActivity : FlutterActivity() {
                         val path = call.argument<String>("path")!!
                         val displayName = call.argument<String>("displayName")!!
                         val mimeType = call.argument<String>("mimeType")!!
-                        result.success(saveToGallery(path, displayName, mimeType).toString())
+                        if (
+                            Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
+                            ContextCompat.checkSelfPermission(
+                                this,
+                                Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                            ) != PackageManager.PERMISSION_GRANTED
+                        ) {
+                            pendingGallerySave = PendingGallerySave(
+                                path,
+                                displayName,
+                                mimeType,
+                                result,
+                            )
+                            ActivityCompat.requestPermissions(
+                                this,
+                                arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE),
+                                storagePermissionRequest,
+                            )
+                        } else {
+                            result.success(saveToGallery(path, displayName, mimeType).toString())
+                        }
                     }
                     "share" -> {
                         share(
@@ -45,11 +79,50 @@ class MainActivity : FlutterActivity() {
                         )
                         result.success(null)
                     }
+                    "openAppSettings" -> {
+                        startActivity(
+                            Intent(
+                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.parse("package:$packageName"),
+                            ),
+                        )
+                        result.success(null)
+                    }
                     else -> result.notImplemented()
                 }
             } catch (error: Exception) {
                 result.error("MEDIA_ERROR", error.localizedMessage, null)
             }
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != storagePermissionRequest) return
+        val pending = pendingGallerySave ?: return
+        pendingGallerySave = null
+        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+            try {
+                pending.result.success(
+                    saveToGallery(
+                        pending.path,
+                        pending.displayName,
+                        pending.mimeType,
+                    ).toString(),
+                )
+            } catch (error: Exception) {
+                pending.result.error("MEDIA_ERROR", error.localizedMessage, null)
+            }
+        } else {
+            pending.result.error(
+                "PERMISSION_DENIED",
+                "Galeriye kaydetme izni reddedildi.",
+                null,
+            )
         }
     }
 

@@ -28,8 +28,30 @@ class EditorPage extends ConsumerStatefulWidget {
   ConsumerState<EditorPage> createState() => _EditorPageState();
 }
 
-class _EditorPageState extends ConsumerState<EditorPage> {
+class _EditorPageState extends ConsumerState<EditorPage>
+    with WidgetsBindingObserver {
   bool _showOriginal = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      ref.read(editorControllerProvider(widget.session).notifier).saveNow();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -40,268 +62,280 @@ class _EditorPageState extends ConsumerState<EditorPage> {
 
     final EditorController controller = ref.read(provider.notifier);
 
-    return Scaffold(
-      backgroundColor: Colors.black,
-      appBar: AppBar(
+    final bool hasActiveMode =
+        editorState.isPositioningLight ||
+        editorState.isPositioningDate ||
+        editorState.isPositioningCrop;
+    return PopScope(
+      canPop: !hasActiveMode,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop && hasActiveMode) {
+          controller.closeActiveMode();
+        }
+      },
+      child: Scaffold(
         backgroundColor: Colors.black,
-        foregroundColor: Colors.white,
-        title: const Text(
-          'Düzenle',
-          style: TextStyle(fontWeight: FontWeight.w700),
-        ),
-        actions: [
-          IconButton(
-            tooltip: 'Önceyi göster',
-            onPressed: () {
-              setState(() => _showOriginal = !_showOriginal);
-            },
-            icon: Icon(
-              _showOriginal ? Icons.visibility : Icons.visibility_outlined,
+        appBar: AppBar(
+          backgroundColor: Colors.black,
+          foregroundColor: Colors.white,
+          title: const Text(
+            'Düzenle',
+            style: TextStyle(fontWeight: FontWeight.w700),
+          ),
+          actions: [
+            IconButton(
+              tooltip: 'Önceyi göster',
+              onPressed: () {
+                setState(() => _showOriginal = !_showOriginal);
+              },
+              icon: Icon(
+                _showOriginal ? Icons.visibility : Icons.visibility_outlined,
+              ),
             ),
-          ),
-          IconButton(
-            tooltip: 'Geri al',
-            onPressed: editorState.canUndo ? controller.undo : null,
-            icon: const Icon(Icons.undo),
-          ),
-          IconButton(
-            tooltip: 'Yinele',
-            onPressed: editorState.canRedo ? controller.redo : null,
-            icon: const Icon(Icons.redo),
-          ),
-          IconButton(
-            tooltip: 'Fotoğrafı dışa aktar',
-            onPressed: () async {
-              await controller.saveNow();
-              if (!context.mounted) {
-                return;
-              }
-              await Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => ExportPage(
-                    session: session,
-                    recipe: ref.read(provider).recipe,
-                  ),
-                ),
-              );
-            },
-            icon: const Icon(Icons.ios_share),
-          ),
-          PopupMenuButton<String>(
-            tooltip: 'Daha fazla',
-            onSelected: (value) async {
-              if (value == 'preset') {
-                final TextEditingController input = TextEditingController();
-                final String? name = await showDialog<String>(
-                  context: context,
-                  builder: (dialogContext) => AlertDialog(
-                    title: const Text('Preset olarak kaydet'),
-                    content: TextField(
-                      controller: input,
-                      autofocus: true,
-                      maxLength: 50,
-                      decoration: const InputDecoration(
-                        labelText: 'Preset adı',
-                      ),
+            IconButton(
+              tooltip: 'Geri al',
+              onPressed: editorState.canUndo ? controller.undo : null,
+              icon: const Icon(Icons.undo),
+            ),
+            IconButton(
+              tooltip: 'Yinele',
+              onPressed: editorState.canRedo ? controller.redo : null,
+              icon: const Icon(Icons.redo),
+            ),
+            IconButton(
+              tooltip: 'Fotoğrafı dışa aktar',
+              onPressed: () async {
+                await controller.saveNow();
+                if (!context.mounted) {
+                  return;
+                }
+                await Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => ExportPage(
+                      session: session,
+                      recipe: ref.read(provider).recipe,
                     ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(dialogContext),
-                        child: const Text('Vazgeç'),
-                      ),
-                      FilledButton(
-                        onPressed: () {
-                          if (input.text.trim().isNotEmpty) {
-                            Navigator.pop(dialogContext, input.text);
-                          }
-                        },
-                        child: const Text('Kaydet'),
-                      ),
-                    ],
                   ),
                 );
-                input.dispose();
-                if (name != null) {
-                  await ref
-                      .read(presetRepositoryProvider)
-                      .create(name: name, source: editorState.recipe);
-                }
-                return;
-              }
-              if (value != 'reset') return;
-              final bool confirmed =
-                  await showDialog<bool>(
+              },
+              icon: const Icon(Icons.ios_share),
+            ),
+            PopupMenuButton<String>(
+              tooltip: 'Daha fazla',
+              onSelected: (value) async {
+                if (value == 'preset') {
+                  final TextEditingController input = TextEditingController();
+                  final String? name = await showDialog<String>(
                     context: context,
                     builder: (dialogContext) => AlertDialog(
-                      title: const Text('Tüm düzenlemeler kaldırılsın mı?'),
-                      content: const Text(
-                        'Bu işlem fotoğrafı orijinal hâline döndürür.',
+                      title: const Text('Preset olarak kaydet'),
+                      content: TextField(
+                        controller: input,
+                        autofocus: true,
+                        maxLength: 50,
+                        decoration: const InputDecoration(
+                          labelText: 'Preset adı',
+                        ),
                       ),
                       actions: [
                         TextButton(
-                          onPressed: () =>
-                              Navigator.of(dialogContext).pop(false),
+                          onPressed: () => Navigator.pop(dialogContext),
                           child: const Text('Vazgeç'),
                         ),
                         FilledButton(
-                          onPressed: () =>
-                              Navigator.of(dialogContext).pop(true),
-                          child: const Text('Sıfırla'),
+                          onPressed: () {
+                            if (input.text.trim().isNotEmpty) {
+                              Navigator.pop(dialogContext, input.text);
+                            }
+                          },
+                          child: const Text('Kaydet'),
                         ),
                       ],
                     ),
-                  ) ??
-                  false;
-              if (confirmed) controller.resetAll();
-            },
-            itemBuilder: (_) => const [
-              PopupMenuItem<String>(
-                value: 'preset',
-                child: Text('Preset olarak kaydet'),
-              ),
-              PopupMenuItem<String>(
-                value: 'reset',
-                child: Text('Tümünü Sıfırla'),
-              ),
-            ],
-          ),
-          IconButton(
-            tooltip: 'Taslağı kaydet',
-            onPressed: editorState.isSaving
-                ? null
-                : () async {
-                    await controller.saveNow();
-
-                    if (!context.mounted) {
-                      return;
-                    }
-
-                    final EditorState savedState = ref.read(provider);
-
-                    final String message = savedState.saveError == null
-                        ? 'Taslak kaydedildi.'
-                        : 'Taslak kaydedilemedi: '
-                              '${savedState.saveError}';
-
-                    ScaffoldMessenger.of(
-                      context,
-                    ).showSnackBar(SnackBar(content: Text(message)));
-                  },
-            icon: editorState.isSaving
-                ? const SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
-                  )
-                : const Icon(Icons.save_outlined),
-          ),
-        ],
-      ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(
-              child: Semantics(
-                label: 'Önce ve sonra karşılaştırması',
-                hint: 'Orijinal fotoğrafı görmek için basılı tutun',
-                child: Listener(
-                  onPointerDown: (_) => controller.beginEditTransaction(),
-                  onPointerUp: (_) => controller.commitEditTransaction(),
-                  onPointerCancel: (_) => controller.cancelEditTransaction(),
-                  child: GestureDetector(
-                    onLongPressStart: (_) {
-                      setState(() => _showOriginal = true);
-                    },
-                    onLongPressEnd: (_) {
-                      setState(() => _showOriginal = false);
-                    },
-                    child: PhotoEffectPreview(
-                      photoPath: session.photo.previewPath,
-                      imageWidth: session.photo.width,
-                      imageHeight: session.photo.height,
-                      recipe: _showOriginal
-                          ? EditRecipe.initial().copyWith(
-                              cropGeometryVersion:
-                                  editorState.recipe.cropGeometryVersion,
-                              cropLeft: editorState.recipe.cropLeft,
-                              cropTop: editorState.recipe.cropTop,
-                              cropRight: editorState.recipe.cropRight,
-                              cropBottom: editorState.recipe.cropBottom,
-                              rotationQuarterTurns:
-                                  editorState.recipe.rotationQuarterTurns,
-                            )
-                          : editorState.recipe,
-                      grainSeed: createStableEffectSeed(
-                        session.photo.projectId,
+                  );
+                  input.dispose();
+                  if (name != null) {
+                    await ref
+                        .read(presetRepositoryProvider)
+                        .create(name: name, source: editorState.recipe);
+                  }
+                  return;
+                }
+                if (value != 'reset') return;
+                final bool confirmed =
+                    await showDialog<bool>(
+                      context: context,
+                      builder: (dialogContext) => AlertDialog(
+                        title: const Text('Tüm düzenlemeler kaldırılsın mı?'),
+                        content: const Text(
+                          'Bu işlem fotoğrafı orijinal hâline döndürür.',
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () =>
+                                Navigator.of(dialogContext).pop(false),
+                            child: const Text('Vazgeç'),
+                          ),
+                          FilledButton(
+                            onPressed: () =>
+                                Navigator.of(dialogContext).pop(true),
+                            child: const Text('Sıfırla'),
+                          ),
+                        ],
                       ),
-                      lightPositioningEnabled:
-                          !_showOriginal && editorState.isPositioningLight,
-                      datePositioningEnabled:
-                          !_showOriginal && editorState.isPositioningDate,
-                      cropPositioningEnabled:
-                          !_showOriginal && editorState.isPositioningCrop,
-                      onLightPositionChanged: (position) {
-                        controller.updateLightLeakPosition(
-                          x: position.dx,
-                          y: position.dy,
-                        );
+                    ) ??
+                    false;
+                if (confirmed) controller.resetAll();
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem<String>(
+                  value: 'preset',
+                  child: Text('Preset olarak kaydet'),
+                ),
+                PopupMenuItem<String>(
+                  value: 'reset',
+                  child: Text('Tümünü Sıfırla'),
+                ),
+              ],
+            ),
+            IconButton(
+              tooltip: 'Taslağı kaydet',
+              onPressed: editorState.isSaving
+                  ? null
+                  : () async {
+                      await controller.saveNow();
+
+                      if (!context.mounted) {
+                        return;
+                      }
+
+                      final EditorState savedState = ref.read(provider);
+
+                      final String message = savedState.saveError == null
+                          ? 'Taslak kaydedildi.'
+                          : 'Taslak kaydedilemedi: '
+                                '${savedState.saveError}';
+
+                      ScaffoldMessenger.of(
+                        context,
+                      ).showSnackBar(SnackBar(content: Text(message)));
+                    },
+              icon: editorState.isSaving
+                  ? const SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Icon(Icons.save_outlined),
+            ),
+          ],
+        ),
+        body: SafeArea(
+          child: Column(
+            children: [
+              Expanded(
+                child: Semantics(
+                  label: 'Önce ve sonra karşılaştırması',
+                  hint: 'Orijinal fotoğrafı görmek için basılı tutun',
+                  child: Listener(
+                    onPointerDown: (_) => controller.beginEditTransaction(),
+                    onPointerUp: (_) => controller.commitEditTransaction(),
+                    onPointerCancel: (_) => controller.cancelEditTransaction(),
+                    child: GestureDetector(
+                      onLongPressStart: (_) {
+                        setState(() => _showOriginal = true);
                       },
-                      onDatePositionChanged: (position) {
-                        controller.updateDatePosition(
-                          x: position.dx,
-                          y: position.dy,
-                        );
+                      onLongPressEnd: (_) {
+                        setState(() => _showOriginal = false);
                       },
-                      onCropRectChanged: controller.updateCropRect,
+                      child: PhotoEffectPreview(
+                        photoPath: session.photo.previewPath,
+                        imageWidth: session.photo.width,
+                        imageHeight: session.photo.height,
+                        recipe: _showOriginal
+                            ? EditRecipe.initial().copyWith(
+                                cropGeometryVersion:
+                                    editorState.recipe.cropGeometryVersion,
+                                cropLeft: editorState.recipe.cropLeft,
+                                cropTop: editorState.recipe.cropTop,
+                                cropRight: editorState.recipe.cropRight,
+                                cropBottom: editorState.recipe.cropBottom,
+                                rotationQuarterTurns:
+                                    editorState.recipe.rotationQuarterTurns,
+                              )
+                            : editorState.recipe,
+                        grainSeed: createStableEffectSeed(
+                          session.photo.projectId,
+                        ),
+                        lightPositioningEnabled:
+                            !_showOriginal && editorState.isPositioningLight,
+                        datePositioningEnabled:
+                            !_showOriginal && editorState.isPositioningDate,
+                        cropPositioningEnabled:
+                            !_showOriginal && editorState.isPositioningCrop,
+                        onLightPositionChanged: (position) {
+                          controller.updateLightLeakPosition(
+                            x: position.dx,
+                            y: position.dy,
+                          );
+                        },
+                        onDatePositionChanged: (position) {
+                          controller.updateDatePosition(
+                            x: position.dx,
+                            y: position.dy,
+                          );
+                        },
+                        onCropRectChanged: controller.updateCropRect,
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-            _EditorPanel(
-              controller: controller,
-              photoPath: session.photo.previewPath,
-              projectId: session.photo.projectId,
-              state: editorState,
-              onBrightnessChanged: controller.updateBrightness,
-              onContrastChanged: controller.updateContrast,
-              onSaturationChanged: controller.updateSaturation,
-              onWarmthChanged: controller.updateWarmth,
-              onFadeChanged: controller.updateFade,
-              onGrainChanged: controller.updateGrainAmount,
-              onVignetteChanged: controller.updateVignetteAmount,
-              onResetFilm: controller.resetFilmEffects,
-              onPresetSelected: controller.applyPreset,
-              onLightLeakSelected: controller.selectLightLeak,
-              onLightLeakOpacityChanged: controller.updateLightLeakOpacity,
-              onLightLeakScaleChanged: controller.updateLightLeakScale,
-              onLightLeakRotationChanged: controller.updateLightLeakRotation,
-              onLightLeakOffsetXChanged: controller.updateLightLeakOffsetX,
-              onLightLeakOffsetYChanged: controller.updateLightLeakOffsetY,
-              onLightPositioningChanged: controller.setLightPositioning,
-              onResetLight: controller.resetLightLeak,
-              onDateEnabledChanged: controller.setDateEnabled,
-              onUseTodayDate: controller.useTodayDate,
-              onDateTextChanged: controller.updateDateText,
-              onDateStyleSelected: controller.selectDateStyle,
-              onDatePositioningChanged: controller.setDatePositioning,
-              onResetDate: controller.resetDateStamp,
-              onFrameStyleSelected: controller.selectPhotoFrame,
-              onFrameOpacityChanged: controller.updateFrameOpacity,
-              onResetFrame: controller.resetPhotoFrame,
-              onCropRatioSelected: controller.selectCropRatio,
-              onRotateCropLeft: controller.rotateCropLeft,
-              onRotateCropRight: controller.rotateCropRight,
-              onCropPositioningChanged: controller.setCropPositioning,
-              onResetCrop: controller.resetCropAndRotation,
-              onEditStart: controller.beginEditTransaction,
-              onEditCommit: controller.commitEditTransaction,
-              onEditCancel: controller.cancelEditTransaction,
-            ),
-          ],
+              _EditorPanel(
+                controller: controller,
+                photoPath: session.photo.previewPath,
+                projectId: session.photo.projectId,
+                state: editorState,
+                onBrightnessChanged: controller.updateBrightness,
+                onContrastChanged: controller.updateContrast,
+                onSaturationChanged: controller.updateSaturation,
+                onWarmthChanged: controller.updateWarmth,
+                onFadeChanged: controller.updateFade,
+                onGrainChanged: controller.updateGrainAmount,
+                onVignetteChanged: controller.updateVignetteAmount,
+                onResetFilm: controller.resetFilmEffects,
+                onPresetSelected: controller.applyPreset,
+                onLightLeakSelected: controller.selectLightLeak,
+                onLightLeakOpacityChanged: controller.updateLightLeakOpacity,
+                onLightLeakScaleChanged: controller.updateLightLeakScale,
+                onLightLeakRotationChanged: controller.updateLightLeakRotation,
+                onLightLeakOffsetXChanged: controller.updateLightLeakOffsetX,
+                onLightLeakOffsetYChanged: controller.updateLightLeakOffsetY,
+                onLightPositioningChanged: controller.setLightPositioning,
+                onResetLight: controller.resetLightLeak,
+                onDateEnabledChanged: controller.setDateEnabled,
+                onUseTodayDate: controller.useTodayDate,
+                onDateTextChanged: controller.updateDateText,
+                onDateStyleSelected: controller.selectDateStyle,
+                onDatePositioningChanged: controller.setDatePositioning,
+                onResetDate: controller.resetDateStamp,
+                onFrameStyleSelected: controller.selectPhotoFrame,
+                onFrameOpacityChanged: controller.updateFrameOpacity,
+                onResetFrame: controller.resetPhotoFrame,
+                onCropRatioSelected: controller.selectCropRatio,
+                onRotateCropLeft: controller.rotateCropLeft,
+                onRotateCropRight: controller.rotateCropRight,
+                onCropPositioningChanged: controller.setCropPositioning,
+                onResetCrop: controller.resetCropAndRotation,
+                onEditStart: controller.beginEditTransaction,
+                onEditCommit: controller.commitEditTransaction,
+                onEditCancel: controller.cancelEditTransaction,
+              ),
+            ],
+          ),
         ),
       ),
     );

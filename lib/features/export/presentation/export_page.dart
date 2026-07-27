@@ -133,6 +133,11 @@ class _ExportPageState extends ConsumerState<ExportPage> {
                 ),
               ),
               const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: _service.openAppSettings,
+                icon: const Icon(Icons.settings_outlined),
+                label: const Text('Uygulama Ayarlarını Aç'),
+              ),
             ],
             FilledButton.icon(
               onPressed: _isBusy ? null : _export,

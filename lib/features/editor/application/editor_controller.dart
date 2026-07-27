@@ -438,6 +438,14 @@ class EditorController extends Notifier<EditorState> {
     );
   }
 
+  void closeActiveMode() {
+    state = state.copyWith(
+      isPositioningLight: false,
+      isPositioningDate: false,
+      isPositioningCrop: false,
+    );
+  }
+
   void resetCropAndRotation() {
     state = state.copyWith(isPositioningCrop: false);
 

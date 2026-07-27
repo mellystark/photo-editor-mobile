@@ -113,6 +113,8 @@ class ExportService {
       throw ExportException(
         error.code == 'NO_SPACE'
             ? 'Cihazda fotoğrafı kaydetmek için yeterli boş alan yok.'
+            : error.code == 'PERMISSION_DENIED'
+            ? 'Galeri izni reddedildi. Android ayarlarından izin verip tekrar deneyin.'
             : 'Fotoğraf galeriye kaydedilemedi. Depolama alanını kontrol edin.',
       );
     } on ExportException {
@@ -141,6 +143,10 @@ class ExportService {
       if (result.galleryUri != null) 'uri': result.galleryUri!,
       'mimeType': result.format.mimeType,
     });
+  }
+
+  Future<void> openAppSettings() {
+    return _channel.invokeMethod<void>('openAppSettings');
   }
 }
 

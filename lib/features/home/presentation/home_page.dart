@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../data/services/photo_import_service.dart';
+import '../../../data/services/device_settings_service.dart';
 import '../../../domain/models/imported_photo.dart';
 import '../../../data/repositories/project_repository.dart';
 import '../../../domain/models/editor_session.dart';
@@ -121,7 +122,7 @@ class _HomePageState extends ConsumerState<HomePage> {
         return;
       }
 
-      _showMessage('Fotoğraf alınamadı: $error');
+      await _showImportError(error.toString());
     } finally {
       if (mounted && _isImporting) {
         setState(() {
@@ -135,6 +136,39 @@ class _HomePageState extends ConsumerState<HomePage> {
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _showImportError(String detail) async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Fotoğraf alınamadı'),
+        content: Text(
+          '$detail\n\nKamera veya fotoğraf izni reddedildiyse uygulama '
+          'ayarlarından izin verebilirsiniz.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Kapat'),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(dialogContext);
+              _pickPhotoFromGallery();
+            },
+            child: const Text('Tekrar Dene'),
+          ),
+          FilledButton(
+            onPressed: () {
+              Navigator.pop(dialogContext);
+              const DeviceSettingsService().openAppSettings();
+            },
+            child: const Text('Ayarlar'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
