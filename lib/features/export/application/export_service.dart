@@ -213,7 +213,7 @@ Future<Map<String, Object>> _renderExport(Map<String, Object> arguments) async {
   }
 
   _applyColor(image, recipe);
-  _applySunRay(image, recipe);
+  _applySunRay(image, recipe, arguments['projectId']! as String);
   _applyLightLeak(image, recipe);
   _applyVignette(image, recipe.vignetteAmount);
   _applyGrain(image, recipe.grainAmount, arguments['projectId']! as String);
@@ -261,12 +261,18 @@ void _applyLightLeak(img.Image image, EditRecipe recipe) {
   );
 }
 
-void _applySunRay(img.Image image, EditRecipe recipe) {
+void _applySunRay(img.Image image, EditRecipe recipe, String projectId) {
   if (recipe.sunRayId == null || recipe.sunRayOpacity <= 0) return;
+  final int baseSeed = stableEffectSeed(projectId);
+  final Offset variation = effectVariationOffset(
+    baseSeed: baseSeed,
+    effectId: recipe.sunRayId!,
+    variation: recipe.sunRayVariation,
+  );
   _radialOverlay(
     image,
-    x: recipe.sunRayOffsetX,
-    y: recipe.sunRayOffsetY,
+    x: (recipe.sunRayOffsetX + variation.dx).clamp(0, 1),
+    y: (recipe.sunRayOffsetY + variation.dy).clamp(0, 1),
     radius: 0.9 * recipe.sunRayScale,
     opacity: recipe.sunRayOpacity * 0.65,
     red: 255,
@@ -323,7 +329,7 @@ void _applyVignette(img.Image image, double intensity) {
 void _applyGrain(img.Image image, double intensity, String seedSource) {
   if (intensity <= 0) return;
   final math.Random random = math.Random(
-    stableEffectSeed('$seedSource:grain:0'),
+    stableEffectSeed('${stableEffectSeed(seedSource)}:grain:0'),
   );
   final double strength = intensity * 34;
   for (final img.Pixel pixel in image) {
@@ -340,18 +346,19 @@ void _applyDustAndScratch(
   EditRecipe recipe,
   String seedSource,
 ) {
-  final math.Random random = math.Random(
-    stableEffectSeed('$seedSource:dust:0'),
+  final int baseSeed = stableEffectSeed(seedSource);
+  final math.Random dustRandom = math.Random(
+    stableEffectSeed('$baseSeed:${recipe.dustId}:${recipe.dustVariation}'),
   );
   if (recipe.dustId != null && recipe.dustOpacity > 0) {
     final int count = (image.width * image.height / 18000 * recipe.dustOpacity)
         .round()
         .clamp(8, 1600);
     for (int i = 0; i < count; i++) {
-      final int x = random.nextInt(image.width);
-      final int y = random.nextInt(image.height);
+      final int x = dustRandom.nextInt(image.width);
+      final int y = dustRandom.nextInt(image.height);
       final int radius =
-          1 + random.nextInt(math.max(2, image.width ~/ 700 + 1));
+          1 + dustRandom.nextInt(math.max(2, image.width ~/ 700 + 1));
       img.fillCircle(
         image,
         x: x,
@@ -367,15 +374,22 @@ void _applyDustAndScratch(
     }
   }
   if (recipe.scratchId != null && recipe.scratchOpacity > 0) {
+    final math.Random scratchRandom = math.Random(
+      stableEffectSeed(
+        '$baseSeed:${recipe.scratchId}:${recipe.scratchVariation}',
+      ),
+    );
     final int count = (3 + recipe.scratchOpacity * 18).round();
     for (int i = 0; i < count; i++) {
-      final int x = random.nextInt(image.width);
+      final int x = scratchRandom.nextInt(image.width);
       img.drawLine(
         image,
         x1: x,
-        y1: random.nextInt(math.max(1, image.height ~/ 3)),
-        x2: (x + random.nextInt(7) - 3).clamp(0, image.width - 1),
-        y2: image.height - random.nextInt(math.max(1, image.height ~/ 3)),
+        y1: scratchRandom.nextInt(math.max(1, image.height ~/ 3)),
+        x2: (x + scratchRandom.nextInt(7) - 3).clamp(0, image.width - 1),
+        y2:
+            image.height -
+            scratchRandom.nextInt(math.max(1, image.height ~/ 3)),
         color: img.ColorRgba8(
           245,
           235,

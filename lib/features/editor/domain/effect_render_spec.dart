@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui';
 
 import '../../../domain/models/edit_recipe.dart';
@@ -95,6 +96,21 @@ Offset normalizedCenteredPosition({
       margin,
       maximumY,
     ),
+  );
+}
+
+Offset effectVariationOffset({
+  required int baseSeed,
+  required String effectId,
+  required int variation,
+  double maximumDelta = .04,
+}) {
+  final math.Random random = math.Random(
+    stableEffectSeed('$baseSeed:$effectId:$variation'),
+  );
+  return Offset(
+    (random.nextDouble() * 2 - 1) * maximumDelta,
+    (random.nextDouble() * 2 - 1) * maximumDelta,
   );
 }
 

@@ -9,6 +9,7 @@ class DateStampSection extends StatefulWidget {
     required this.isPositioning,
     required this.onEnabledChanged,
     required this.onUseToday,
+    required this.onIncludeTimeChanged,
     required this.onTextChanged,
     required this.onStyleSelected,
     required this.onPositioningChanged,
@@ -21,6 +22,7 @@ class DateStampSection extends StatefulWidget {
 
   final ValueChanged<bool> onEnabledChanged;
   final VoidCallback onUseToday;
+  final ValueChanged<bool> onIncludeTimeChanged;
   final ValueChanged<String> onTextChanged;
   final ValueChanged<DateStampStyle> onStyleSelected;
   final ValueChanged<bool> onPositioningChanged;
@@ -88,6 +90,13 @@ class _DateStampSectionState extends State<DateStampSection> {
           onChanged: widget.onEnabledChanged,
         ),
         if (enabled) ...[
+          SwitchListTile.adaptive(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Saati göster'),
+            subtitle: const Text('Tarih damgasına saat ve dakika ekler.'),
+            value: widget.recipe.dateIncludeTime,
+            onChanged: widget.onIncludeTimeChanged,
+          ),
           Row(
             children: [
               Expanded(

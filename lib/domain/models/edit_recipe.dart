@@ -19,12 +19,14 @@ class EditRecipe {
     required this.dustScale,
     required this.dustOffsetX,
     required this.dustOffsetY,
+    required this.dustVariation,
     required this.scratchId,
     required this.scratchOpacity,
     required this.scratchRotation,
     required this.scratchScale,
     required this.scratchOffsetX,
     required this.scratchOffsetY,
+    required this.scratchVariation,
     required this.lightLeakId,
     required this.lightLeakOpacity,
     required this.lightLeakRotation,
@@ -37,11 +39,13 @@ class EditRecipe {
     required this.sunRayScale,
     required this.sunRayOffsetX,
     required this.sunRayOffsetY,
+    required this.sunRayVariation,
     required this.dateEnabled,
     required this.dateText,
     required this.dateStyleId,
     required this.datePositionX,
     required this.datePositionY,
+    required this.dateIncludeTime,
     required this.frameId,
     required this.frameOpacity,
     required this.cropRatio,
@@ -75,6 +79,7 @@ class EditRecipe {
   final double dustScale;
   final double dustOffsetX;
   final double dustOffsetY;
+  final int dustVariation;
 
   final String? scratchId;
   final double scratchOpacity;
@@ -82,6 +87,7 @@ class EditRecipe {
   final double scratchScale;
   final double scratchOffsetX;
   final double scratchOffsetY;
+  final int scratchVariation;
 
   final String? lightLeakId;
   final double lightLeakOpacity;
@@ -96,12 +102,14 @@ class EditRecipe {
   final double sunRayScale;
   final double sunRayOffsetX;
   final double sunRayOffsetY;
+  final int sunRayVariation;
 
   final bool dateEnabled;
   final String dateText;
   final String dateStyleId;
   final double datePositionX;
   final double datePositionY;
+  final bool dateIncludeTime;
 
   final String? frameId;
   final double frameOpacity;
@@ -147,12 +155,14 @@ class EditRecipe {
       dustScale: 1,
       dustOffsetX: 0.5,
       dustOffsetY: 0.5,
+      dustVariation: 0,
       scratchId: null,
       scratchOpacity: 0,
       scratchRotation: 0,
       scratchScale: 1,
       scratchOffsetX: 0.5,
       scratchOffsetY: 0.5,
+      scratchVariation: 0,
       lightLeakId: null,
       lightLeakOpacity: 0,
       lightLeakRotation: 0,
@@ -165,11 +175,13 @@ class EditRecipe {
       sunRayScale: 1,
       sunRayOffsetX: 0.5,
       sunRayOffsetY: 0.5,
+      sunRayVariation: 0,
       dateEnabled: false,
       dateText: '',
       dateStyleId: 'orange_camera',
       datePositionX: 0.78,
       datePositionY: 0.88,
+      dateIncludeTime: false,
       frameId: null,
       frameOpacity: 0,
       cropRatio: 'original',
@@ -243,6 +255,10 @@ class EditRecipe {
         json['dustOffsetY'],
         defaults.dustOffsetY,
       ).clamp(0.0, 1.0).toDouble(),
+      dustVariation: _readInt(
+        json['dustVariation'],
+        0,
+      ).clamp(0, 999999).toInt(),
       scratchId: _readNullableString(json['scratchId']),
       scratchOpacity: _readDouble(
         json['scratchOpacity'],
@@ -264,6 +280,10 @@ class EditRecipe {
         json['scratchOffsetY'],
         defaults.scratchOffsetY,
       ).clamp(0.0, 1.0).toDouble(),
+      scratchVariation: _readInt(
+        json['scratchVariation'],
+        0,
+      ).clamp(0, 999999).toInt(),
       lightLeakId: _readNullableString(json['lightLeakId']),
       lightLeakOpacity: _readDouble(
         json['lightLeakOpacity'],
@@ -306,6 +326,10 @@ class EditRecipe {
         json['sunRayOffsetY'],
         defaults.sunRayOffsetY,
       ).clamp(0.0, 1.0).toDouble(),
+      sunRayVariation: _readInt(
+        json['sunRayVariation'],
+        0,
+      ).clamp(0, 999999).toInt(),
       dateEnabled: _readBool(json['dateEnabled'], defaults.dateEnabled),
       dateText: _readString(json['dateText'], defaults.dateText),
       dateStyleId: _readString(json['dateStyleId'], defaults.dateStyleId),
@@ -317,6 +341,7 @@ class EditRecipe {
         json['datePositionY'],
         defaults.datePositionY,
       ).clamp(0.0, 1.0).toDouble(),
+      dateIncludeTime: _readBool(json['dateIncludeTime'], false),
       frameId: _readNullableString(json['frameId']),
       frameOpacity: _readDouble(
         json['frameOpacity'],
@@ -390,12 +415,14 @@ class EditRecipe {
       'dustScale': dustScale,
       'dustOffsetX': dustOffsetX,
       'dustOffsetY': dustOffsetY,
+      'dustVariation': dustVariation,
       'scratchId': scratchId,
       'scratchOpacity': scratchOpacity,
       'scratchRotation': scratchRotation,
       'scratchScale': scratchScale,
       'scratchOffsetX': scratchOffsetX,
       'scratchOffsetY': scratchOffsetY,
+      'scratchVariation': scratchVariation,
       'lightLeakId': lightLeakId,
       'lightLeakOpacity': lightLeakOpacity,
       'lightLeakRotation': lightLeakRotation,
@@ -408,11 +435,13 @@ class EditRecipe {
       'sunRayScale': sunRayScale,
       'sunRayOffsetX': sunRayOffsetX,
       'sunRayOffsetY': sunRayOffsetY,
+      'sunRayVariation': sunRayVariation,
       'dateEnabled': dateEnabled,
       'dateText': dateText,
       'dateStyleId': dateStyleId,
       'datePositionX': datePositionX,
       'datePositionY': datePositionY,
+      'dateIncludeTime': dateIncludeTime,
       'frameId': frameId,
       'frameOpacity': frameOpacity,
       'cropRatio': cropRatio,
@@ -448,12 +477,14 @@ class EditRecipe {
     double? dustScale,
     double? dustOffsetX,
     double? dustOffsetY,
+    int? dustVariation,
     Object? scratchId = _unsetEditRecipeValue,
     double? scratchOpacity,
     double? scratchRotation,
     double? scratchScale,
     double? scratchOffsetX,
     double? scratchOffsetY,
+    int? scratchVariation,
     Object? lightLeakId = _unsetEditRecipeValue,
     double? lightLeakOpacity,
     double? lightLeakRotation,
@@ -466,11 +497,13 @@ class EditRecipe {
     double? sunRayScale,
     double? sunRayOffsetX,
     double? sunRayOffsetY,
+    int? sunRayVariation,
     bool? dateEnabled,
     String? dateText,
     String? dateStyleId,
     double? datePositionX,
     double? datePositionY,
+    bool? dateIncludeTime,
     Object? frameId = _unsetEditRecipeValue,
     double? frameOpacity,
     String? cropRatio,
@@ -504,6 +537,7 @@ class EditRecipe {
       dustScale: dustScale ?? this.dustScale,
       dustOffsetX: dustOffsetX ?? this.dustOffsetX,
       dustOffsetY: dustOffsetY ?? this.dustOffsetY,
+      dustVariation: dustVariation ?? this.dustVariation,
       scratchId: identical(scratchId, _unsetEditRecipeValue)
           ? this.scratchId
           : scratchId as String?,
@@ -512,6 +546,7 @@ class EditRecipe {
       scratchScale: scratchScale ?? this.scratchScale,
       scratchOffsetX: scratchOffsetX ?? this.scratchOffsetX,
       scratchOffsetY: scratchOffsetY ?? this.scratchOffsetY,
+      scratchVariation: scratchVariation ?? this.scratchVariation,
       lightLeakId: identical(lightLeakId, _unsetEditRecipeValue)
           ? this.lightLeakId
           : lightLeakId as String?,
@@ -528,11 +563,13 @@ class EditRecipe {
       sunRayScale: sunRayScale ?? this.sunRayScale,
       sunRayOffsetX: sunRayOffsetX ?? this.sunRayOffsetX,
       sunRayOffsetY: sunRayOffsetY ?? this.sunRayOffsetY,
+      sunRayVariation: sunRayVariation ?? this.sunRayVariation,
       dateEnabled: dateEnabled ?? this.dateEnabled,
       dateText: dateText ?? this.dateText,
       dateStyleId: dateStyleId ?? this.dateStyleId,
       datePositionX: datePositionX ?? this.datePositionX,
       datePositionY: datePositionY ?? this.datePositionY,
+      dateIncludeTime: dateIncludeTime ?? this.dateIncludeTime,
       frameId: identical(frameId, _unsetEditRecipeValue)
           ? this.frameId
           : frameId as String?,

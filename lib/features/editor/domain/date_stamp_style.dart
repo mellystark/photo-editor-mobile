@@ -208,6 +208,13 @@ String formatAnalogDate(DateTime date) {
   return "$day $month '$shortYear";
 }
 
+String formatAnalogDateTime(DateTime date, {required bool includeTime}) {
+  final String dateText = formatAnalogDate(date);
+  if (!includeTime) return dateText;
+  String twoDigits(int value) => value.toString().padLeft(2, '0');
+  return '$dateText ${twoDigits(date.hour)}:${twoDigits(date.minute)}';
+}
+
 String normalizeDateStampText(String value) {
   final String singleLine = value.replaceAll(RegExp(r'[\r\n]+'), ' ');
 

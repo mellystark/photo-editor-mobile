@@ -31,6 +31,12 @@ void main() {
       expect(formatAnalogDate(date), "27 07 '26");
     });
 
+    test('opsiyonel saat tarih metnine eklenir', () {
+      final DateTime date = DateTime(2026, 7, 27, 18, 42);
+      expect(formatAnalogDateTime(date, includeTime: true), "27 07 '26 18:42");
+      expect(formatAnalogDateTime(date, includeTime: false), "27 07 '26");
+    });
+
     test('manuel metin 24 karakterle sınırlanır', () {
       final String normalized = normalizeDateStampText(
         '123456789012345678901234567890',

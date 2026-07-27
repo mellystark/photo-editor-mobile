@@ -255,7 +255,10 @@ class EditorController extends Notifier<EditorState> {
       state.recipe.copyWith(
         dateEnabled: true,
         dateText: currentText.isEmpty
-            ? formatAnalogDate(DateTime.now())
+            ? formatAnalogDateTime(
+                DateTime.now(),
+                includeTime: state.recipe.dateIncludeTime,
+              )
             : state.recipe.dateText,
       ),
     );
@@ -265,7 +268,20 @@ class EditorController extends Notifier<EditorState> {
     _updateRecipe(
       state.recipe.copyWith(
         dateEnabled: true,
-        dateText: formatAnalogDate(DateTime.now()),
+        dateText: formatAnalogDateTime(
+          DateTime.now(),
+          includeTime: state.recipe.dateIncludeTime,
+        ),
+      ),
+    );
+  }
+
+  void setDateIncludeTime(bool enabled) {
+    _updateRecipe(
+      state.recipe.copyWith(
+        dateIncludeTime: enabled,
+        dateEnabled: true,
+        dateText: formatAnalogDateTime(DateTime.now(), includeTime: enabled),
       ),
     );
   }
@@ -318,6 +334,7 @@ class EditorController extends Notifier<EditorState> {
         dateStyleId: defaults.dateStyleId,
         datePositionX: defaults.datePositionX,
         datePositionY: defaults.datePositionY,
+        dateIncludeTime: false,
       ),
     );
   }
@@ -624,6 +641,29 @@ class EditorController extends Notifier<EditorState> {
             sunRayScale: 1,
             sunRayOffsetX: .5,
             sunRayOffsetY: .5,
+          ),
+        );
+    }
+  }
+
+  void renewProceduralVariation(ProceduralEffectKind kind) {
+    switch (kind) {
+      case ProceduralEffectKind.dust:
+        _updateRecipe(
+          state.recipe.copyWith(
+            dustVariation: (state.recipe.dustVariation + 1) % 1000000,
+          ),
+        );
+      case ProceduralEffectKind.scratch:
+        _updateRecipe(
+          state.recipe.copyWith(
+            scratchVariation: (state.recipe.scratchVariation + 1) % 1000000,
+          ),
+        );
+      case ProceduralEffectKind.sunRay:
+        _updateRecipe(
+          state.recipe.copyWith(
+            sunRayVariation: (state.recipe.sunRayVariation + 1) % 1000000,
           ),
         );
     }

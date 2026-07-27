@@ -173,6 +173,22 @@ void main() {
       expect(spec.effectSeed('dust', 2), isNot(spec.effectSeed('dust', 3)));
     });
 
+    test('efekt varyasyonları JSON roundtrip içinde korunur', () {
+      final EditRecipe recipe = EditRecipe.initial().copyWith(
+        dustVariation: 4,
+        scratchVariation: 9,
+        sunRayVariation: 12,
+        dateIncludeTime: true,
+      );
+      final EditRecipe decoded = EditRecipe.fromJsonString(
+        recipe.toJsonString(),
+      );
+      expect(decoded.dustVariation, 4);
+      expect(decoded.scratchVariation, 9);
+      expect(decoded.sunRayVariation, 12);
+      expect(decoded.dateIncludeTime, isTrue);
+    });
+
     test('ortak preview/export renk matematiği fixture pikselini eşler', () {
       final EditRecipe recipe = EditRecipe.initial().copyWith(
         brightness: .1,

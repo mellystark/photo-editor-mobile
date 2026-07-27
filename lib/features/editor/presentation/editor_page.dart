@@ -318,6 +318,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
                 onResetLight: controller.resetLightLeak,
                 onDateEnabledChanged: controller.setDateEnabled,
                 onUseTodayDate: controller.useTodayDate,
+                onDateIncludeTimeChanged: controller.setDateIncludeTime,
                 onDateTextChanged: controller.updateDateText,
                 onDateStyleSelected: controller.selectDateStyle,
                 onDatePositioningChanged: controller.setDatePositioning,
@@ -380,6 +381,7 @@ class _EditorPanel extends StatefulWidget {
     required this.onResetLight,
     required this.onDateEnabledChanged,
     required this.onUseTodayDate,
+    required this.onDateIncludeTimeChanged,
     required this.onDateTextChanged,
     required this.onDateStyleSelected,
     required this.onDatePositioningChanged,
@@ -439,6 +441,7 @@ class _EditorPanel extends StatefulWidget {
   final ValueChanged<bool> onDateEnabledChanged;
 
   final VoidCallback onUseTodayDate;
+  final ValueChanged<bool> onDateIncludeTimeChanged;
 
   final ValueChanged<String> onDateTextChanged;
 
@@ -551,6 +554,7 @@ class _EditorPanelState extends State<_EditorPanel> {
         isPositioning: widget.state.isPositioningDate,
         onEnabledChanged: widget.onDateEnabledChanged,
         onUseToday: widget.onUseTodayDate,
+        onIncludeTimeChanged: widget.onDateIncludeTimeChanged,
         onTextChanged: widget.onDateTextChanged,
         onStyleSelected: widget.onDateStyleSelected,
         onPositioningChanged: widget.onDatePositioningChanged,
@@ -1206,6 +1210,14 @@ class _ProceduralEffectSection extends StatelessWidget {
               onPressed: () => controller.resetProceduralEffect(kind),
               icon: const Icon(Icons.restart_alt),
               label: const Text('Sıfırla'),
+            ),
+          ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: () => controller.renewProceduralVariation(kind),
+              icon: const Icon(Icons.casino_outlined),
+              label: const Text('Varyasyonu Yenile'),
             ),
           ),
         ],

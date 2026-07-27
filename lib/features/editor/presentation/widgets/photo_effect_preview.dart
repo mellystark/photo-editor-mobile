@@ -932,8 +932,22 @@ class PhotoEffectLayer extends StatelessWidget {
                     painter: _SunRayPainter(
                       opacity: recipe.sunRayOpacity,
                       scale: recipe.sunRayScale,
-                      x: recipe.sunRayOffsetX,
-                      y: recipe.sunRayOffsetY,
+                      x:
+                          (recipe.sunRayOffsetX +
+                                  effectVariationOffset(
+                                    baseSeed: grainSeed,
+                                    effectId: recipe.sunRayId!,
+                                    variation: recipe.sunRayVariation,
+                                  ).dx)
+                              .clamp(0, 1),
+                      y:
+                          (recipe.sunRayOffsetY +
+                                  effectVariationOffset(
+                                    baseSeed: grainSeed,
+                                    effectId: recipe.sunRayId!,
+                                    variation: recipe.sunRayVariation,
+                                  ).dy)
+                              .clamp(0, 1),
                     ),
                   ),
                 ),
@@ -965,7 +979,7 @@ class PhotoEffectLayer extends StatelessWidget {
                   child: CustomPaint(
                     painter: _GrainPainter(
                       amount: grainAmount,
-                      seed: grainSeed,
+                      seed: stableEffectSeed('$grainSeed:grain:0'),
                     ),
                   ),
                 ),
@@ -977,7 +991,9 @@ class PhotoEffectLayer extends StatelessWidget {
                     painter: _DustScratchPainter(
                       dust: true,
                       amount: recipe.dustOpacity,
-                      seed: stableEffectSeed('$grainSeed:${recipe.dustId}:0'),
+                      seed: stableEffectSeed(
+                        '$grainSeed:${recipe.dustId}:${recipe.dustVariation}',
+                      ),
                     ),
                   ),
                 ),
@@ -990,7 +1006,7 @@ class PhotoEffectLayer extends StatelessWidget {
                       dust: false,
                       amount: recipe.scratchOpacity,
                       seed: stableEffectSeed(
-                        '$grainSeed:${recipe.scratchId}:0',
+                        '$grainSeed:${recipe.scratchId}:${recipe.scratchVariation}',
                       ),
                     ),
                   ),
