@@ -143,6 +143,27 @@ void main() {
       );
     });
 
+    test('katman konumu merkezlenir ve çıktı sınırında kalır', () {
+      expect(
+        normalizedCenteredPosition(
+          normalizedX: .5,
+          normalizedY: .5,
+          outputSize: const Size(400, 200),
+          layerSize: const Size(100, 40),
+        ),
+        const Offset(150, 80),
+      );
+      expect(
+        normalizedCenteredPosition(
+          normalizedX: 1,
+          normalizedY: 1,
+          outputSize: const Size(400, 200),
+          layerSize: const Size(100, 40),
+        ),
+        const Offset(296, 156),
+      );
+    });
+
     test('effect seed aynı girdide deterministiktir', () {
       final EffectRenderSpec spec = EffectRenderSpec(
         recipe: EditRecipe.initial(),
@@ -150,6 +171,20 @@ void main() {
       );
       expect(spec.effectSeed('dust', 2), spec.effectSeed('dust', 2));
       expect(spec.effectSeed('dust', 2), isNot(spec.effectSeed('dust', 3)));
+    });
+
+    test('ortak preview/export renk matematiği fixture pikselini eşler', () {
+      final EditRecipe recipe = EditRecipe.initial().copyWith(
+        brightness: .1,
+        contrast: .2,
+        saturation: .3,
+        warmth: .4,
+        fade: .2,
+      );
+      final EffectRgb pixel = EffectColorMath.apply(recipe, 100, 150, 200);
+      expect(pixel.red, closeTo(118.10, .12));
+      expect(pixel.green, closeTo(185.47, .12));
+      expect(pixel.blue, closeTo(228.20, .12));
     });
   });
 

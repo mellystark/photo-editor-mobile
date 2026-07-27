@@ -227,25 +227,17 @@ Future<Map<String, Object>> _renderExport(Map<String, Object> arguments) async {
 }
 
 void _applyColor(img.Image image, EditRecipe recipe) {
-  final double contrast = 1 + recipe.contrast;
-  final double saturation = 1 + recipe.saturation;
-  final double brightness = recipe.brightness * 255;
   for (final img.Pixel pixel in image) {
-    double r = pixel.r.toDouble();
-    double g = pixel.g.toDouble();
-    double b = pixel.b.toDouble();
-    final double luminance = r * 0.2126 + g * 0.7152 + b * 0.0722;
-    r = luminance + (r - luminance) * saturation;
-    g = luminance + (g - luminance) * saturation;
-    b = luminance + (b - luminance) * saturation;
-    r = (r - 128) * contrast + 128 + brightness + recipe.warmth * 24;
-    g = (g - 128) * contrast + 128 + brightness + recipe.fade * 14;
-    b = (b - 128) * contrast + 128 + brightness - recipe.warmth * 24;
-    final double fade = recipe.fade * 36;
+    final EffectRgb color = EffectColorMath.apply(
+      recipe,
+      pixel.r.toDouble(),
+      pixel.g.toDouble(),
+      pixel.b.toDouble(),
+    );
     pixel
-      ..r = (r * (1 - recipe.fade * 0.14) + fade).clamp(0, 255)
-      ..g = (g * (1 - recipe.fade * 0.10) + fade).clamp(0, 255)
-      ..b = (b * (1 - recipe.fade * 0.06) + fade).clamp(0, 255);
+      ..r = color.red
+      ..g = color.green
+      ..b = color.blue;
   }
 }
 
@@ -441,20 +433,29 @@ void _applyFrame(img.Image image, EditRecipe recipe) {
 void _applyDate(img.Image image, EditRecipe recipe) {
   final String text = recipe.dateText.trim();
   if (!recipe.dateEnabled || text.isEmpty) return;
-  final int x = (recipe.datePositionX * image.width).round().clamp(
-    0,
-    image.width - 1,
-  );
-  final int y = (recipe.datePositionY * image.height).round().clamp(
-    0,
-    image.height - 1,
+  final img.BitmapFont font = math.min(image.width, image.height) < 600
+      ? img.arial24
+      : img.arial48;
+  int textWidth = 0;
+  int textHeight = 0;
+  for (final int codeUnit in text.codeUnits) {
+    final img.BitmapFontCharacter? character = font.characters[codeUnit];
+    if (character == null) continue;
+    textWidth += character.xAdvance;
+    textHeight = math.max(textHeight, character.height + character.yOffset);
+  }
+  final Offset position = normalizedCenteredPosition(
+    normalizedX: recipe.datePositionX,
+    normalizedY: recipe.datePositionY,
+    outputSize: Size(image.width.toDouble(), image.height.toDouble()),
+    layerSize: Size(textWidth.toDouble(), textHeight.toDouble()),
   );
   img.drawString(
     image,
     text,
-    font: img.arial24,
-    x: x,
-    y: y,
+    font: font,
+    x: position.dx.round(),
+    y: position.dy.round(),
     color: img.ColorRgb8(255, 140, 33),
   );
 }

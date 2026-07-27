@@ -1530,31 +1530,18 @@ class _DateStampOverlay extends StatelessWidget {
 
         final double normalizedY = positionY.clamp(0.0, 1.0).toDouble();
 
-        final double desiredLeft =
-            normalizedX * constraints.maxWidth - stampWidth / 2;
-
-        final double desiredTop =
-            normalizedY * constraints.maxHeight - stampHeight / 2;
-
-        final double maximumLeft = math.max(
-          4.0,
-          constraints.maxWidth - stampWidth - 4,
+        final Offset layerPosition = normalizedCenteredPosition(
+          normalizedX: normalizedX,
+          normalizedY: normalizedY,
+          outputSize: Size(constraints.maxWidth, constraints.maxHeight),
+          layerSize: Size(stampWidth, stampHeight),
         );
-
-        final double maximumTop = math.max(
-          4.0,
-          constraints.maxHeight - stampHeight - 4,
-        );
-
-        final double left = desiredLeft.clamp(4.0, maximumLeft).toDouble();
-
-        final double top = desiredTop.clamp(4.0, maximumTop).toDouble();
 
         return Stack(
           children: [
             Positioned(
-              left: left,
-              top: top,
+              left: layerPosition.dx,
+              top: layerPosition.dy,
               child: Transform.rotate(
                 angle: style.rotationDegrees * math.pi / 180,
                 child: Container(
@@ -1725,148 +1712,21 @@ Widget _applyColorFilters({required Widget child, required EditRecipe recipe}) {
 }
 
 List<double> _brightnessMatrix(double amount) {
-  final double offset = amount.clamp(-1.0, 1.0).toDouble() * 255;
-
-  return <double>[
-    1,
-    0,
-    0,
-    0,
-    offset,
-    0,
-    1,
-    0,
-    0,
-    offset,
-    0,
-    0,
-    1,
-    0,
-    offset,
-    0,
-    0,
-    0,
-    1,
-    0,
-  ];
+  return EffectColorMath.brightnessMatrix(amount);
 }
 
 List<double> _contrastMatrix(double amount) {
-  final double factor = 1 + amount.clamp(-1.0, 1.0).toDouble();
-
-  final double offset = 128 * (1 - factor);
-
-  return <double>[
-    factor,
-    0,
-    0,
-    0,
-    offset,
-    0,
-    factor,
-    0,
-    0,
-    offset,
-    0,
-    0,
-    factor,
-    0,
-    offset,
-    0,
-    0,
-    0,
-    1,
-    0,
-  ];
+  return EffectColorMath.contrastMatrix(amount);
 }
 
 List<double> _saturationMatrix(double amount) {
-  final double factor = 1 + amount.clamp(-1.0, 1.0).toDouble();
-
-  const double redWeight = 0.2126;
-  const double greenWeight = 0.7152;
-  const double blueWeight = 0.0722;
-
-  final double inverse = 1 - factor;
-
-  return <double>[
-    redWeight * inverse + factor,
-    greenWeight * inverse,
-    blueWeight * inverse,
-    0,
-    0,
-    redWeight * inverse,
-    greenWeight * inverse + factor,
-    blueWeight * inverse,
-    0,
-    0,
-    redWeight * inverse,
-    greenWeight * inverse,
-    blueWeight * inverse + factor,
-    0,
-    0,
-    0,
-    0,
-    0,
-    1,
-    0,
-  ];
+  return EffectColorMath.saturationMatrix(amount);
 }
 
 List<double> _warmthMatrix(double amount) {
-  final double normalized = amount.clamp(-1.0, 1.0).toDouble();
-
-  return <double>[
-    1 + 0.22 * normalized,
-    0,
-    0,
-    0,
-    0,
-    0,
-    1 + 0.04 * normalized,
-    0,
-    0,
-    0,
-    0,
-    0,
-    1 - 0.28 * normalized,
-    0,
-    0,
-    0,
-    0,
-    0,
-    1,
-    0,
-  ];
+  return EffectColorMath.warmthMatrix(amount);
 }
 
 List<double> _fadeMatrix(double amount) {
-  final double normalized = amount.clamp(0.0, 1.0).toDouble();
-
-  final double factor = 1 - 0.28 * normalized;
-
-  final double offset = 255 * 0.11 * normalized;
-
-  return <double>[
-    factor,
-    0,
-    0,
-    0,
-    offset,
-    0,
-    factor,
-    0,
-    0,
-    offset,
-    0,
-    0,
-    factor,
-    0,
-    offset,
-    0,
-    0,
-    0,
-    1,
-    0,
-  ];
+  return EffectColorMath.fadeMatrix(amount);
 }
