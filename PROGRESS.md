@@ -109,3 +109,45 @@
 - Preset repository/favoriler ve taslak rename/duplicate/export/share/cleanup.
 - Widget/golden/integration test matrisinin kalan bölümü.
 - Native icon/splash, merged manifest ve 16 KB ELF alignment kesin doğrulaması.
+
+## Doğrulanmış güncel durum — 28 Temmuz 2026
+
+- Drift `schemaVersion = 2`; v1 projeleri için son export sütunları güvenli
+  `addColumn` migration'ıyla, `Presets` tablosu `createTable` ile ekleniyor.
+- Preview/export ortak `EffectRenderSpec`, sabit `RenderLayer` sırası, normalize
+  konum/crop, renk matematiği ve project/effect/variation seed hesabını kullanıyor.
+- Tarih katmanı çerçeveden sonra çiziliyor. Ortak renk fixture testi kanal başına
+  `1/255` toleransla geçiyor; tam widget/CPU renderer görüntü pixel-diff testi
+  henüz tamamlanmadı.
+- Bütün slider ve konum gesture'ları begin/commit/cancel transaction kullanıyor;
+  100 ara slider değeri tek undo adımı testi geçiyor.
+- Dust, scratch ve sun-ray için altışar prosedürel stil, kalıcı varyasyon, ortak
+  seed, yoğunluk/ölçek/dönüş/X/Y kontrolleri ve preview/export uygulaması mevcut.
+- Kamera importu ve `retrieveLostData`, preset oluşturma/favori/rename/delete/
+  reorder/editörde uygulama, taslak rename/duplicate/export/son çıktıyı paylaşma/
+  güvenli orphan cleanup tamamlandı.
+- Export varsayılan kalite/formatı ayarlardan okunuyor. Temp dosya, atomik taşıma,
+  boş alan kontrolü, iptal ve kullanıcı dostu hata eşlemesi mevcut.
+- Android adaptive icon/splash özgün vektör varlıklarla hazırlandı. Release
+  shrink/minify ve imzalı-key.properties varsa release signing yapılandırıldı.
+- Merged manifest kontrolünde `READ_MEDIA_IMAGES`, `READ_EXTERNAL_STORAGE` ve
+  `MANAGE_EXTERNAL_STORAGE` bulunmadı. Yalnız Android 28 ve altı için
+  `WRITE_EXTERNAL_STORAGE maxSdkVersion=28` var.
+- `zipalign -c -P 16 -v 4` ile debug APK 16 KB zip alignment kontrolü geçti.
+- Son doğrulama: `flutter analyze` temiz; `flutter test` 44/44 başarılı;
+  `flutter build apk --debug` başarılı.
+- Debug APK:
+  `build/app/outputs/flutter-apk/app-debug.apk` — 219.669.838 bayt.
+
+### Kapanmadan önce kalan doğrulanabilir işler
+
+- Orijinal kalite için gerçekten tile/region decode yapan ve tam kaynak bitmap'i
+  RAM'e almayan Android renderer henüz yok. Mevcut isolate renderer orijinali tam
+  decode ettiği için 48/108 MP düşük bellek cihazlarında OOM riski sürüyor.
+- Standart/yüksek profilde decode aşamasında downsample yerine decode sonrasında
+  resize yapılıyor.
+- Preview widget ile export çıktısının gerçek fixture görsel üzerinde uçtan uca
+  pixel-diff/golden kanıtı ve istenen geniş widget/golden/integration matrisi eksik.
+- Android cihaz bağlı olmadığından kamera, MediaStore, paylaşım, process-death ve
+  48/108 MP akışları çalışma zamanında doğrulanmadı.
+- Upload keystore bulunmadığından release AAB bilinçli olarak üretilmedi.
