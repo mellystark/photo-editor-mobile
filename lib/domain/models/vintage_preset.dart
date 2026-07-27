@@ -2,8 +2,8 @@ import 'edit_recipe.dart';
 
 /// Hazır vintage preset tanımı.
 ///
-/// Preset yalnızca renk düzenleme ayarlarını değiştirir.
-/// Tarih, çerçeve, light leak gibi diğer ayarları korur.
+/// Preset; renk, fade, grain ve vignette ayarlarını değiştirir.
+/// Tarih, çerçeve, light leak ve diğer bağımsız efektleri korur.
 class VintagePreset {
   const VintagePreset({
     required this.id,
@@ -13,9 +13,11 @@ class VintagePreset {
     required this.saturation,
     required this.warmth,
     required this.fade,
+    required this.grainAmount,
+    required this.vignetteAmount,
   });
 
-  /// Orijinal seçeneğinde null kullanılır.
+  /// Orijinal seçeneği için null kullanılır.
   final String? id;
 
   final String name;
@@ -28,11 +30,9 @@ class VintagePreset {
 
   /// 0.0 ile 1.0 arasında.
   final double fade;
+  final double grainAmount;
+  final double vignetteAmount;
 
-  /// Preseti mevcut düzenleme tarifine uygular.
-  ///
-  /// Gelecekte ekleyeceğimiz tarih, çerçeve ve film
-  /// efektleri bu işlem sırasında kaybolmaz.
   EditRecipe applyTo(EditRecipe currentRecipe) {
     return currentRecipe.copyWith(
       presetId: id,
@@ -41,13 +41,12 @@ class VintagePreset {
       saturation: saturation,
       warmth: warmth,
       fade: fade,
+      grainAmount: grainAmount,
+      vignetteAmount: vignetteAmount,
     );
   }
 }
 
-/// İlk sürümde kullanılacak hazır presetler.
-///
-/// İlk öğe her zaman Orijinal olmalıdır.
 const List<VintagePreset> builtInVintagePresets = [
   VintagePreset(
     id: null,
@@ -57,6 +56,8 @@ const List<VintagePreset> builtInVintagePresets = [
     saturation: 0,
     warmth: 0,
     fade: 0,
+    grainAmount: 0,
+    vignetteAmount: 0,
   ),
   VintagePreset(
     id: 'faded_memory',
@@ -66,6 +67,8 @@ const List<VintagePreset> builtInVintagePresets = [
     saturation: -0.12,
     warmth: 0.12,
     fade: 0.30,
+    grainAmount: 0.24,
+    vignetteAmount: 0.12,
   ),
   VintagePreset(
     id: 'summer_98',
@@ -75,6 +78,8 @@ const List<VintagePreset> builtInVintagePresets = [
     saturation: 0.10,
     warmth: 0.24,
     fade: 0.15,
+    grainAmount: 0.16,
+    vignetteAmount: 0.08,
   ),
   VintagePreset(
     id: 'disposable_flash',
@@ -84,6 +89,8 @@ const List<VintagePreset> builtInVintagePresets = [
     saturation: -0.02,
     warmth: -0.04,
     fade: 0.05,
+    grainAmount: 0.30,
+    vignetteAmount: 0.18,
   ),
   VintagePreset(
     id: 'dusty_afternoon',
@@ -93,6 +100,8 @@ const List<VintagePreset> builtInVintagePresets = [
     saturation: -0.18,
     warmth: 0.30,
     fade: 0.24,
+    grainAmount: 0.28,
+    vignetteAmount: 0.15,
   ),
   VintagePreset(
     id: 'old_cinema',
@@ -102,6 +111,8 @@ const List<VintagePreset> builtInVintagePresets = [
     saturation: -0.35,
     warmth: 0.16,
     fade: 0.22,
+    grainAmount: 0.36,
+    vignetteAmount: 0.28,
   ),
   VintagePreset(
     id: 'cold_archive',
@@ -111,6 +122,8 @@ const List<VintagePreset> builtInVintagePresets = [
     saturation: -0.20,
     warmth: -0.30,
     fade: 0.18,
+    grainAmount: 0.22,
+    vignetteAmount: 0.16,
   ),
   VintagePreset(
     id: 'golden_hour',
@@ -120,6 +133,8 @@ const List<VintagePreset> builtInVintagePresets = [
     saturation: 0.08,
     warmth: 0.34,
     fade: 0.12,
+    grainAmount: 0.15,
+    vignetteAmount: 0.12,
   ),
   VintagePreset(
     id: 'night_film',
@@ -129,6 +144,8 @@ const List<VintagePreset> builtInVintagePresets = [
     saturation: -0.06,
     warmth: -0.14,
     fade: 0.08,
+    grainAmount: 0.42,
+    vignetteAmount: 0.42,
   ),
   VintagePreset(
     id: 'monochrome_1964',
@@ -138,6 +155,8 @@ const List<VintagePreset> builtInVintagePresets = [
     saturation: -1,
     warmth: 0.02,
     fade: 0.16,
+    grainAmount: 0.38,
+    vignetteAmount: 0.22,
   ),
   VintagePreset(
     id: 'soft_polaroid',
@@ -147,6 +166,8 @@ const List<VintagePreset> builtInVintagePresets = [
     saturation: -0.08,
     warmth: 0.18,
     fade: 0.32,
+    grainAmount: 0.18,
+    vignetteAmount: 0.08,
   ),
   VintagePreset(
     id: 'early_digital',
@@ -156,5 +177,7 @@ const List<VintagePreset> builtInVintagePresets = [
     saturation: 0.20,
     warmth: -0.06,
     fade: 0.04,
+    grainAmount: 0.10,
+    vignetteAmount: 0.04,
   ),
 ];

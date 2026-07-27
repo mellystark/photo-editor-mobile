@@ -8,6 +8,8 @@ import '../../../domain/models/editor_session.dart';
 import '../../../domain/models/vintage_preset.dart';
 import '../application/editor_controller.dart';
 import '../application/editor_state.dart';
+import '../domain/light_leak_style.dart';
+import 'widgets/photo_effect_preview.dart';
 
 class EditorPage extends ConsumerWidget {
   const EditorPage({required this.session, super.key});
@@ -19,7 +21,6 @@ class EditorPage extends ConsumerWidget {
     final provider = editorControllerProvider(session);
 
     final EditorState editorState = ref.watch(provider);
-
     final EditorController controller = ref.read(provider.notifier);
 
     return Scaffold(
@@ -76,20 +77,42 @@ class EditorPage extends ConsumerWidget {
         child: Column(
           children: [
             Expanded(
-              child: _FilteredPhotoPreview(
+              child: PhotoEffectPreview(
                 photoPath: session.photo.previewPath,
+                imageWidth: session.photo.width,
+                imageHeight: session.photo.height,
                 recipe: editorState.recipe,
+                grainSeed: createStableEffectSeed(session.photo.projectId),
+                lightPositioningEnabled: editorState.isPositioningLight,
+                onLightPositionChanged: (position) {
+                  controller.updateLightLeakPosition(
+                    x: position.dx,
+                    y: position.dy,
+                  );
+                },
               ),
             ),
             _EditorPanel(
               photoPath: session.photo.previewPath,
+              projectId: session.photo.projectId,
               state: editorState,
               onBrightnessChanged: controller.updateBrightness,
               onContrastChanged: controller.updateContrast,
               onSaturationChanged: controller.updateSaturation,
               onWarmthChanged: controller.updateWarmth,
               onFadeChanged: controller.updateFade,
+              onGrainChanged: controller.updateGrainAmount,
+              onVignetteChanged: controller.updateVignetteAmount,
+              onResetFilm: controller.resetFilmEffects,
               onPresetSelected: controller.applyPreset,
+              onLightLeakSelected: controller.selectLightLeak,
+              onLightLeakOpacityChanged: controller.updateLightLeakOpacity,
+              onLightLeakScaleChanged: controller.updateLightLeakScale,
+              onLightLeakRotationChanged: controller.updateLightLeakRotation,
+              onLightLeakOffsetXChanged: controller.updateLightLeakOffsetX,
+              onLightLeakOffsetYChanged: controller.updateLightLeakOffsetY,
+              onLightPositioningChanged: controller.setLightPositioning,
+              onResetLight: controller.resetLightLeak,
               onUnavailableTool: (toolName) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
@@ -108,71 +131,35 @@ class EditorPage extends ConsumerWidget {
   }
 }
 
-class _FilteredPhotoPreview extends StatelessWidget {
-  const _FilteredPhotoPreview({required this.photoPath, required this.recipe});
-
-  final String photoPath;
-  final EditRecipe recipe;
-
-  @override
-  Widget build(BuildContext context) {
-    final File imageFile = File(photoPath);
-
-    final int cacheWidth =
-        (MediaQuery.sizeOf(context).width *
-                MediaQuery.devicePixelRatioOf(context))
-            .round()
-            .clamp(800, 2000);
-
-    final Widget image = Image.file(
-      imageFile,
-      cacheWidth: cacheWidth,
-      fit: BoxFit.contain,
-      gaplessPlayback: true,
-      errorBuilder: (context, error, stackTrace) {
-        return const Padding(
-          padding: EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.broken_image_outlined, color: Colors.white, size: 52),
-              SizedBox(height: 12),
-              Text(
-                'Fotoğraf görüntülenemedi.',
-                style: TextStyle(color: Colors.white),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-
-    return Center(
-      child: InteractiveViewer(
-        minScale: 1,
-        maxScale: 4,
-        child: _applyRecipeFilters(child: image, recipe: recipe),
-      ),
-    );
-  }
-}
-
-enum _EditorSection { presets, adjustments }
+enum _EditorSection { presets, adjustments, film, light }
 
 class _EditorPanel extends StatefulWidget {
   const _EditorPanel({
     required this.photoPath,
+    required this.projectId,
     required this.state,
     required this.onBrightnessChanged,
     required this.onContrastChanged,
     required this.onSaturationChanged,
     required this.onWarmthChanged,
     required this.onFadeChanged,
+    required this.onGrainChanged,
+    required this.onVignetteChanged,
+    required this.onResetFilm,
     required this.onPresetSelected,
+    required this.onLightLeakSelected,
+    required this.onLightLeakOpacityChanged,
+    required this.onLightLeakScaleChanged,
+    required this.onLightLeakRotationChanged,
+    required this.onLightLeakOffsetXChanged,
+    required this.onLightLeakOffsetYChanged,
+    required this.onLightPositioningChanged,
+    required this.onResetLight,
     required this.onUnavailableTool,
   });
 
   final String photoPath;
+  final String projectId;
   final EditorState state;
 
   final ValueChanged<double> onBrightnessChanged;
@@ -180,7 +167,22 @@ class _EditorPanel extends StatefulWidget {
   final ValueChanged<double> onSaturationChanged;
   final ValueChanged<double> onWarmthChanged;
   final ValueChanged<double> onFadeChanged;
+
+  final ValueChanged<double> onGrainChanged;
+  final ValueChanged<double> onVignetteChanged;
+  final VoidCallback onResetFilm;
+
   final ValueChanged<VintagePreset> onPresetSelected;
+
+  final ValueChanged<LightLeakStyle?> onLightLeakSelected;
+  final ValueChanged<double> onLightLeakOpacityChanged;
+  final ValueChanged<double> onLightLeakScaleChanged;
+  final ValueChanged<double> onLightLeakRotationChanged;
+  final ValueChanged<double> onLightLeakOffsetXChanged;
+  final ValueChanged<double> onLightLeakOffsetYChanged;
+  final ValueChanged<bool> onLightPositioningChanged;
+  final VoidCallback onResetLight;
+
   final ValueChanged<String> onUnavailableTool;
 
   @override
@@ -190,8 +192,53 @@ class _EditorPanel extends StatefulWidget {
 class _EditorPanelState extends State<_EditorPanel> {
   _EditorSection _activeSection = _EditorSection.adjustments;
 
+  void _selectSection(_EditorSection section) {
+    if (section != _EditorSection.light) {
+      widget.onLightPositioningChanged(false);
+    }
+
+    setState(() {
+      _activeSection = section;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    final Widget activeContent = switch (_activeSection) {
+      _EditorSection.presets => _PresetsSection(
+        photoPath: widget.photoPath,
+        projectId: widget.projectId,
+        recipe: widget.state.recipe,
+        onPresetSelected: widget.onPresetSelected,
+      ),
+      _EditorSection.adjustments => _AdjustmentsSection(
+        recipe: widget.state.recipe,
+        onBrightnessChanged: widget.onBrightnessChanged,
+        onContrastChanged: widget.onContrastChanged,
+        onSaturationChanged: widget.onSaturationChanged,
+        onWarmthChanged: widget.onWarmthChanged,
+        onFadeChanged: widget.onFadeChanged,
+      ),
+      _EditorSection.film => _FilmSection(
+        recipe: widget.state.recipe,
+        onGrainChanged: widget.onGrainChanged,
+        onVignetteChanged: widget.onVignetteChanged,
+        onReset: widget.onResetFilm,
+      ),
+      _EditorSection.light => _LightSection(
+        recipe: widget.state.recipe,
+        isPositioning: widget.state.isPositioningLight,
+        onStyleSelected: widget.onLightLeakSelected,
+        onOpacityChanged: widget.onLightLeakOpacityChanged,
+        onScaleChanged: widget.onLightLeakScaleChanged,
+        onRotationChanged: widget.onLightLeakRotationChanged,
+        onOffsetXChanged: widget.onLightLeakOffsetXChanged,
+        onOffsetYChanged: widget.onLightLeakOffsetYChanged,
+        onPositioningChanged: widget.onLightPositioningChanged,
+        onReset: widget.onResetLight,
+      ),
+    };
+
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
@@ -210,20 +257,7 @@ class _EditorPanelState extends State<_EditorPanel> {
                 duration: const Duration(milliseconds: 180),
                 child: KeyedSubtree(
                   key: ValueKey(_activeSection),
-                  child: _activeSection == _EditorSection.presets
-                      ? _PresetsSection(
-                          photoPath: widget.photoPath,
-                          recipe: widget.state.recipe,
-                          onPresetSelected: widget.onPresetSelected,
-                        )
-                      : _AdjustmentsSection(
-                          recipe: widget.state.recipe,
-                          onBrightnessChanged: widget.onBrightnessChanged,
-                          onContrastChanged: widget.onContrastChanged,
-                          onSaturationChanged: widget.onSaturationChanged,
-                          onWarmthChanged: widget.onWarmthChanged,
-                          onFadeChanged: widget.onFadeChanged,
-                        ),
+                  child: activeContent,
                 ),
               ),
               const Divider(height: 24),
@@ -236,9 +270,7 @@ class _EditorPanelState extends State<_EditorPanel> {
                       label: 'Filtreler',
                       isActive: _activeSection == _EditorSection.presets,
                       onTap: () {
-                        setState(() {
-                          _activeSection = _EditorSection.presets;
-                        });
+                        _selectSection(_EditorSection.presets);
                       },
                     ),
                     _EditorTool(
@@ -246,29 +278,30 @@ class _EditorPanelState extends State<_EditorPanel> {
                       label: 'Ayarlar',
                       isActive: _activeSection == _EditorSection.adjustments,
                       onTap: () {
-                        setState(() {
-                          _activeSection = _EditorSection.adjustments;
-                        });
+                        _selectSection(_EditorSection.adjustments);
                       },
                     ),
                     _EditorTool(
                       icon: Icons.grain,
                       label: 'Film',
+                      isActive: _activeSection == _EditorSection.film,
                       onTap: () {
-                        widget.onUnavailableTool('Film');
+                        _selectSection(_EditorSection.film);
                       },
                     ),
                     _EditorTool(
                       icon: Icons.wb_sunny_outlined,
                       label: 'Işık',
+                      isActive: _activeSection == _EditorSection.light,
                       onTap: () {
-                        widget.onUnavailableTool('Işık');
+                        _selectSection(_EditorSection.light);
                       },
                     ),
                     _EditorTool(
                       icon: Icons.calendar_today_outlined,
                       label: 'Tarih',
                       onTap: () {
+                        widget.onLightPositioningChanged(false);
                         widget.onUnavailableTool('Tarih');
                       },
                     ),
@@ -276,6 +309,7 @@ class _EditorPanelState extends State<_EditorPanel> {
                       icon: Icons.crop_square_outlined,
                       label: 'Çerçeve',
                       onTap: () {
+                        widget.onLightPositioningChanged(false);
                         widget.onUnavailableTool('Çerçeve');
                       },
                     ),
@@ -367,15 +401,317 @@ class _AdjustmentsSection extends StatelessWidget {
   }
 }
 
+class _FilmSection extends StatelessWidget {
+  const _FilmSection({
+    required this.recipe,
+    required this.onGrainChanged,
+    required this.onVignetteChanged,
+    required this.onReset,
+  });
+
+  final EditRecipe recipe;
+
+  final ValueChanged<double> onGrainChanged;
+  final ValueChanged<double> onVignetteChanged;
+  final VoidCallback onReset;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        _AdjustmentSlider(
+          label: 'Grain',
+          icon: Icons.grain,
+          value: recipe.grainAmount,
+          minimum: 0,
+          maximum: 1,
+          divisions: 100,
+          showPlusSign: false,
+          onChanged: onGrainChanged,
+        ),
+        _AdjustmentSlider(
+          label: 'Vignette',
+          icon: Icons.center_focus_weak,
+          value: recipe.vignetteAmount,
+          minimum: 0,
+          maximum: 1,
+          divisions: 100,
+          showPlusSign: false,
+          onChanged: onVignetteChanged,
+        ),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton.icon(
+            onPressed: onReset,
+            icon: const Icon(Icons.restart_alt, size: 18),
+            label: const Text('Film efektlerini sıfırla'),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _LightSection extends StatelessWidget {
+  const _LightSection({
+    required this.recipe,
+    required this.isPositioning,
+    required this.onStyleSelected,
+    required this.onOpacityChanged,
+    required this.onScaleChanged,
+    required this.onRotationChanged,
+    required this.onOffsetXChanged,
+    required this.onOffsetYChanged,
+    required this.onPositioningChanged,
+    required this.onReset,
+  });
+
+  final EditRecipe recipe;
+  final bool isPositioning;
+
+  final ValueChanged<LightLeakStyle?> onStyleSelected;
+  final ValueChanged<double> onOpacityChanged;
+  final ValueChanged<double> onScaleChanged;
+  final ValueChanged<double> onRotationChanged;
+  final ValueChanged<double> onOffsetXChanged;
+  final ValueChanged<double> onOffsetYChanged;
+  final ValueChanged<bool> onPositioningChanged;
+  final VoidCallback onReset;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool hasSelectedLight = recipe.lightLeakId != null;
+
+    return Column(
+      children: [
+        SizedBox(
+          height: 105,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: builtInLightLeakStyles.length + 1,
+            separatorBuilder: (context, index) {
+              return const SizedBox(width: 10);
+            },
+            itemBuilder: (context, index) {
+              if (index == 0) {
+                return _LightLeakCard(
+                  style: null,
+                  isSelected: recipe.lightLeakId == null,
+                  onTap: () {
+                    onStyleSelected(null);
+                  },
+                );
+              }
+
+              final LightLeakStyle style = builtInLightLeakStyles[index - 1];
+
+              return _LightLeakCard(
+                style: style,
+                isSelected: recipe.lightLeakId == style.id,
+                onTap: () {
+                  onStyleSelected(style);
+                },
+              );
+            },
+          ),
+        ),
+        if (!hasSelectedLight)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 18),
+            child: Text(
+              'Bir ışık efekti seçerek ayarları aç.',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          )
+        else ...[
+          _AdjustmentSlider(
+            label: 'Yoğunluk',
+            icon: Icons.opacity,
+            value: recipe.lightLeakOpacity,
+            minimum: 0,
+            maximum: 1,
+            divisions: 100,
+            showPlusSign: false,
+            onChanged: onOpacityChanged,
+          ),
+          _AdjustmentSlider(
+            label: 'Ölçek',
+            icon: Icons.zoom_out_map,
+            value: recipe.lightLeakScale,
+            minimum: 0.5,
+            maximum: 2.5,
+            divisions: 200,
+            showPlusSign: false,
+            valueFormatter: (value) {
+              return '${(value * 100).round()}%';
+            },
+            onChanged: onScaleChanged,
+          ),
+          _AdjustmentSlider(
+            label: 'Döndür',
+            icon: Icons.rotate_right,
+            value: recipe.lightLeakRotation,
+            minimum: -180,
+            maximum: 180,
+            divisions: 360,
+            showPlusSign: false,
+            valueFormatter: (value) {
+              return '${value.round()}°';
+            },
+            onChanged: onRotationChanged,
+          ),
+          _AdjustmentSlider(
+            label: 'Yatay',
+            icon: Icons.swap_horiz,
+            value: recipe.lightLeakOffsetX,
+            minimum: 0,
+            maximum: 1,
+            divisions: 100,
+            showPlusSign: false,
+            valueFormatter: (value) {
+              return '${(value * 100).round()}';
+            },
+            onChanged: onOffsetXChanged,
+          ),
+          _AdjustmentSlider(
+            label: 'Dikey',
+            icon: Icons.swap_vert,
+            value: recipe.lightLeakOffsetY,
+            minimum: 0,
+            maximum: 1,
+            divisions: 100,
+            showPlusSign: false,
+            valueFormatter: (value) {
+              return '${(value * 100).round()}';
+            },
+            onChanged: onOffsetYChanged,
+          ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.tonalIcon(
+                  onPressed: () {
+                    onPositioningChanged(!isPositioning);
+                  },
+                  icon: Icon(
+                    isPositioning ? Icons.check : Icons.touch_app_outlined,
+                  ),
+                  label: Text(
+                    isPositioning ? 'Konumu tamamla' : 'Fotoğraf üzerinde taşı',
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton(
+                tooltip: 'Işık efektini kaldır',
+                onPressed: onReset,
+                icon: const Icon(Icons.delete_outline),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _LightLeakCard extends StatelessWidget {
+  const _LightLeakCard({
+    required this.style,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  final LightLeakStyle? style;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color borderColor = isSelected
+        ? Theme.of(context).colorScheme.primary
+        : Theme.of(context).colorScheme.outlineVariant;
+
+    return SizedBox(
+      width: 88,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Column(
+          children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 160),
+              width: 78,
+              height: 72,
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: borderColor,
+                  width: isSelected ? 3 : 1,
+                ),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(9),
+                child: style == null
+                    ? ColoredBox(
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.surfaceContainerHighest,
+                        child: const Center(child: Icon(Icons.block)),
+                      )
+                    : DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: Colors.black,
+                          gradient: style!.shape == LightLeakShape.radial
+                              ? RadialGradient(
+                                  colors: style!.colors,
+                                  stops: style!.stops,
+                                )
+                              : LinearGradient(
+                                  begin: style!.begin,
+                                  end: style!.end,
+                                  colors: style!.colors,
+                                  stops: style!.stops,
+                                ),
+                        ),
+                      ),
+              ),
+            ),
+            const SizedBox(height: 5),
+            Text(
+              style?.name ?? 'Kapalı',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w400,
+                color: isSelected
+                    ? Theme.of(context).colorScheme.primary
+                    : null,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _PresetsSection extends StatelessWidget {
   const _PresetsSection({
     required this.photoPath,
+    required this.projectId,
     required this.recipe,
     required this.onPresetSelected,
   });
 
   final String photoPath;
+  final String projectId;
   final EditRecipe recipe;
+
   final ValueChanged<VintagePreset> onPresetSelected;
 
   @override
@@ -398,6 +734,7 @@ class _PresetsSection extends StatelessWidget {
 
           return _PresetCard(
             photoPath: photoPath,
+            projectId: projectId,
             preset: preset,
             isSelected: isSelected,
             onTap: () {
@@ -413,12 +750,14 @@ class _PresetsSection extends StatelessWidget {
 class _PresetCard extends StatelessWidget {
   const _PresetCard({
     required this.photoPath,
+    required this.projectId,
     required this.preset,
     required this.isSelected,
     required this.onTap,
   });
 
   final String photoPath;
+  final String projectId;
   final VintagePreset preset;
   final bool isSelected;
   final VoidCallback onTap;
@@ -452,7 +791,11 @@ class _PresetCard extends StatelessWidget {
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(9),
-                child: _applyRecipeFilters(
+                child: PhotoEffectLayer(
+                  recipe: previewRecipe,
+                  grainSeed: createStableEffectSeed(
+                    '$projectId:${preset.id ?? 'original'}',
+                  ),
                   child: Image.file(
                     File(photoPath),
                     fit: BoxFit.cover,
@@ -469,7 +812,6 @@ class _PresetCard extends StatelessWidget {
                       );
                     },
                   ),
-                  recipe: previewRecipe,
                 ),
               ),
             ),
@@ -554,6 +896,7 @@ class _AdjustmentSlider extends StatelessWidget {
     required this.divisions,
     required this.showPlusSign,
     required this.onChanged,
+    this.valueFormatter,
   });
 
   final String label;
@@ -565,13 +908,21 @@ class _AdjustmentSlider extends StatelessWidget {
   final bool showPlusSign;
   final ValueChanged<double> onChanged;
 
+  final String Function(double value)? valueFormatter;
+
   @override
   Widget build(BuildContext context) {
-    final int percentage = (value * 100).round();
+    final String displayedValue;
 
-    final String displayedValue = showPlusSign && percentage > 0
-        ? '+$percentage'
-        : '$percentage';
+    if (valueFormatter != null) {
+      displayedValue = valueFormatter!(value);
+    } else {
+      final int percentage = (value * 100).round();
+
+      displayedValue = showPlusSign && percentage > 0
+          ? '+$percentage'
+          : '$percentage';
+    }
 
     return Row(
       children: [
@@ -601,9 +952,10 @@ class _AdjustmentSlider extends StatelessWidget {
           ),
         ),
         SizedBox(
-          width: 42,
+          width: 54,
           child: Text(
             displayedValue,
+            maxLines: 1,
             textAlign: TextAlign.end,
             style: Theme.of(context).textTheme.labelMedium?.copyWith(
               fontFeatures: const [FontFeature.tabularFigures()],
@@ -675,47 +1027,6 @@ class _EditorTool extends StatelessWidget {
   }
 }
 
-Widget _applyRecipeFilters({
-  required Widget child,
-  required EditRecipe recipe,
-}) {
-  Widget filteredChild = child;
-
-  // Efekt sırası sabit tutulmalıdır.
-  //
-  // Önizleme ve dışa aktarma motorunda aynı sıra
-  // kullanılacak:
-  //
-  // Parlaklık → Kontrast → Doygunluk → Sıcaklık → Fade
-
-  filteredChild = ColorFiltered(
-    colorFilter: ColorFilter.matrix(_brightnessMatrix(recipe.brightness)),
-    child: filteredChild,
-  );
-
-  filteredChild = ColorFiltered(
-    colorFilter: ColorFilter.matrix(_contrastMatrix(recipe.contrast)),
-    child: filteredChild,
-  );
-
-  filteredChild = ColorFiltered(
-    colorFilter: ColorFilter.matrix(_saturationMatrix(recipe.saturation)),
-    child: filteredChild,
-  );
-
-  filteredChild = ColorFiltered(
-    colorFilter: ColorFilter.matrix(_warmthMatrix(recipe.warmth)),
-    child: filteredChild,
-  );
-
-  filteredChild = ColorFiltered(
-    colorFilter: ColorFilter.matrix(_fadeMatrix(recipe.fade)),
-    child: filteredChild,
-  );
-
-  return filteredChild;
-}
-
 bool _isPresetSelected({
   required VintagePreset preset,
   required EditRecipe recipe,
@@ -724,173 +1035,12 @@ bool _isPresetSelected({
     return recipe.presetId == preset.id;
   }
 
-  // Manuel ayar yapılmış fakat presetId null olmuşsa
-  // Orijinal seçeneğini yanlışlıkla seçili göstermeyelim.
   return recipe.presetId == null &&
       recipe.brightness.abs() < 0.0001 &&
       recipe.contrast.abs() < 0.0001 &&
       recipe.saturation.abs() < 0.0001 &&
       recipe.warmth.abs() < 0.0001 &&
-      recipe.fade.abs() < 0.0001;
-}
-
-List<double> _brightnessMatrix(double amount) {
-  final double offset = amount.clamp(-1.0, 1.0).toDouble() * 255;
-
-  return <double>[
-    1,
-    0,
-    0,
-    0,
-    offset,
-    0,
-    1,
-    0,
-    0,
-    offset,
-    0,
-    0,
-    1,
-    0,
-    offset,
-    0,
-    0,
-    0,
-    1,
-    0,
-  ];
-}
-
-List<double> _contrastMatrix(double amount) {
-  final double normalizedAmount = amount.clamp(-1.0, 1.0).toDouble();
-
-  final double factor = 1 + normalizedAmount;
-
-  final double offset = 128 * (1 - factor);
-
-  return <double>[
-    factor,
-    0,
-    0,
-    0,
-    offset,
-    0,
-    factor,
-    0,
-    0,
-    offset,
-    0,
-    0,
-    factor,
-    0,
-    offset,
-    0,
-    0,
-    0,
-    1,
-    0,
-  ];
-}
-
-List<double> _saturationMatrix(double amount) {
-  final double normalizedAmount = amount.clamp(-1.0, 1.0).toDouble();
-
-  final double factor = 1 + normalizedAmount;
-
-  const double redWeight = 0.2126;
-  const double greenWeight = 0.7152;
-  const double blueWeight = 0.0722;
-
-  final double inverse = 1 - factor;
-
-  return <double>[
-    redWeight * inverse + factor,
-    greenWeight * inverse,
-    blueWeight * inverse,
-    0,
-    0,
-    redWeight * inverse,
-    greenWeight * inverse + factor,
-    blueWeight * inverse,
-    0,
-    0,
-    redWeight * inverse,
-    greenWeight * inverse,
-    blueWeight * inverse + factor,
-    0,
-    0,
-    0,
-    0,
-    0,
-    1,
-    0,
-  ];
-}
-
-List<double> _warmthMatrix(double amount) {
-  final double normalizedAmount = amount.clamp(-1.0, 1.0).toDouble();
-
-  // Pozitif değerlerde kırmızı artar, mavi azalır.
-  // Negatif değerlerde ise soğuk ton etkisi oluşur.
-  final double redFactor = 1 + (0.22 * normalizedAmount);
-
-  final double greenFactor = 1 + (0.04 * normalizedAmount);
-
-  final double blueFactor = 1 - (0.28 * normalizedAmount);
-
-  return <double>[
-    redFactor,
-    0,
-    0,
-    0,
-    0,
-    0,
-    greenFactor,
-    0,
-    0,
-    0,
-    0,
-    0,
-    blueFactor,
-    0,
-    0,
-    0,
-    0,
-    0,
-    1,
-    0,
-  ];
-}
-
-List<double> _fadeMatrix(double amount) {
-  final double normalizedAmount = amount.clamp(0.0, 1.0).toDouble();
-
-  // Siyah noktayı yukarı taşır ve ton aralığını
-  // hafifçe sıkıştırarak analog solma etkisi üretir.
-  final double factor = 1 - (0.28 * normalizedAmount);
-
-  final double offset = 255 * 0.11 * normalizedAmount;
-
-  return <double>[
-    factor,
-    0,
-    0,
-    0,
-    offset,
-    0,
-    factor,
-    0,
-    0,
-    offset,
-    0,
-    0,
-    factor,
-    0,
-    offset,
-    0,
-    0,
-    0,
-    1,
-    0,
-  ];
+      recipe.fade.abs() < 0.0001 &&
+      recipe.grainAmount.abs() < 0.0001 &&
+      recipe.vignetteAmount.abs() < 0.0001;
 }

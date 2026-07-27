@@ -6,6 +6,7 @@ import '../../../data/repositories/project_repository.dart';
 import '../../../domain/models/edit_recipe.dart';
 import '../../../domain/models/editor_session.dart';
 import '../../../domain/models/vintage_preset.dart';
+import '../domain/light_leak_style.dart';
 import 'editor_state.dart';
 
 final editorControllerProvider =
@@ -33,6 +34,7 @@ class EditorController extends Notifier<EditorState> {
       recipe: EditRecipe.fromJsonString(session.initialRecipeJson),
       isSaving: false,
       hasUnsavedChanges: false,
+      isPositioningLight: false,
       saveError: null,
       lastSavedAt: null,
     );
@@ -83,11 +85,105 @@ class EditorController extends Notifier<EditorState> {
     );
   }
 
+  void updateGrainAmount(double value) {
+    _updateRecipe(
+      state.recipe.copyWith(
+        presetId: null,
+        grainAmount: value.clamp(0.0, 1.0).toDouble(),
+      ),
+    );
+  }
+
+  void updateVignetteAmount(double value) {
+    _updateRecipe(
+      state.recipe.copyWith(
+        presetId: null,
+        vignetteAmount: value.clamp(0.0, 1.0).toDouble(),
+      ),
+    );
+  }
+
   void applyPreset(VintagePreset preset) {
     _updateRecipe(preset.applyTo(state.recipe));
   }
 
-  /// Bu aşamadaki bütün renk ayarlarını sıfırlar.
+  void selectLightLeak(LightLeakStyle? style) {
+    if (style == null) {
+      state = state.copyWith(isPositioningLight: false);
+
+      _updateRecipe(
+        state.recipe.copyWith(
+          lightLeakId: null,
+          lightLeakOpacity: 0,
+          lightLeakRotation: 0,
+          lightLeakScale: 1,
+          lightLeakOffsetX: 0.5,
+          lightLeakOffsetY: 0.5,
+        ),
+      );
+
+      return;
+    }
+
+    _updateRecipe(
+      state.recipe.copyWith(
+        lightLeakId: style.id,
+        lightLeakOpacity: style.defaultOpacity,
+        lightLeakRotation: style.defaultRotation,
+        lightLeakScale: style.defaultScale,
+        lightLeakOffsetX: style.defaultOffsetX,
+        lightLeakOffsetY: style.defaultOffsetY,
+      ),
+    );
+  }
+
+  void updateLightLeakOpacity(double value) {
+    _updateRecipe(
+      state.recipe.copyWith(lightLeakOpacity: value.clamp(0.0, 1.0).toDouble()),
+    );
+  }
+
+  void updateLightLeakScale(double value) {
+    _updateRecipe(
+      state.recipe.copyWith(lightLeakScale: value.clamp(0.5, 2.5).toDouble()),
+    );
+  }
+
+  void updateLightLeakRotation(double value) {
+    _updateRecipe(
+      state.recipe.copyWith(
+        lightLeakRotation: value.clamp(-180.0, 180.0).toDouble(),
+      ),
+    );
+  }
+
+  void updateLightLeakOffsetX(double value) {
+    _updateRecipe(
+      state.recipe.copyWith(lightLeakOffsetX: value.clamp(0.0, 1.0).toDouble()),
+    );
+  }
+
+  void updateLightLeakOffsetY(double value) {
+    _updateRecipe(
+      state.recipe.copyWith(lightLeakOffsetY: value.clamp(0.0, 1.0).toDouble()),
+    );
+  }
+
+  void updateLightLeakPosition({required double x, required double y}) {
+    _updateRecipe(
+      state.recipe.copyWith(
+        lightLeakOffsetX: x.clamp(0.0, 1.0).toDouble(),
+        lightLeakOffsetY: y.clamp(0.0, 1.0).toDouble(),
+      ),
+    );
+  }
+
+  void setLightPositioning(bool enabled) {
+    final bool canEnable = enabled && state.recipe.lightLeakId != null;
+
+    state = state.copyWith(isPositioningLight: canEnable);
+  }
+
   void resetColorAdjustments() {
     _updateRecipe(
       state.recipe.copyWith(
@@ -97,6 +193,27 @@ class EditorController extends Notifier<EditorState> {
         saturation: 0,
         warmth: 0,
         fade: 0,
+      ),
+    );
+  }
+
+  void resetFilmEffects() {
+    _updateRecipe(
+      state.recipe.copyWith(presetId: null, grainAmount: 0, vignetteAmount: 0),
+    );
+  }
+
+  void resetLightLeak() {
+    state = state.copyWith(isPositioningLight: false);
+
+    _updateRecipe(
+      state.recipe.copyWith(
+        lightLeakId: null,
+        lightLeakOpacity: 0,
+        lightLeakRotation: 0,
+        lightLeakScale: 1,
+        lightLeakOffsetX: 0.5,
+        lightLeakOffsetY: 0.5,
       ),
     );
   }
@@ -128,7 +245,6 @@ class EditorController extends Notifier<EditorState> {
     }
 
     final String recipeJson = state.recipe.toJsonString();
-
     final String projectId = state.session.photo.projectId;
 
     state = state.copyWith(isSaving: true, saveError: null);
@@ -138,7 +254,6 @@ class EditorController extends Notifier<EditorState> {
           .read(projectRepositoryProvider)
           .saveRecipe(projectId: projectId, recipeJson: recipeJson);
 
-      // Kullanıcı kayıt sürerken yeni bir değer değiştirmiş olabilir.
       final bool recipeChangedDuringSave =
           state.recipe.toJsonString() != recipeJson;
 

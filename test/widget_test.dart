@@ -24,6 +24,8 @@ void main() {
       expect(firstPreset.saturation, 0);
       expect(firstPreset.warmth, 0);
       expect(firstPreset.fade, 0);
+      expect(firstPreset.grainAmount, 0);
+      expect(firstPreset.vignetteAmount, 0);
     });
 
     test('bütün preset değerleri geçerli aralıktadır', () {
@@ -31,41 +33,53 @@ void main() {
         expect(
           preset.brightness,
           inInclusiveRange(-1.0, 1.0),
-          reason: '${preset.name} brightness değeri geçersiz.',
+          reason: '${preset.name} brightness geçersiz.',
         );
 
         expect(
           preset.contrast,
           inInclusiveRange(-1.0, 1.0),
-          reason: '${preset.name} contrast değeri geçersiz.',
+          reason: '${preset.name} contrast geçersiz.',
         );
 
         expect(
           preset.saturation,
           inInclusiveRange(-1.0, 1.0),
-          reason: '${preset.name} saturation değeri geçersiz.',
+          reason: '${preset.name} saturation geçersiz.',
         );
 
         expect(
           preset.warmth,
           inInclusiveRange(-1.0, 1.0),
-          reason: '${preset.name} warmth değeri geçersiz.',
+          reason: '${preset.name} warmth geçersiz.',
         );
 
         expect(
           preset.fade,
           inInclusiveRange(0.0, 1.0),
-          reason: '${preset.name} fade değeri geçersiz.',
+          reason: '${preset.name} fade geçersiz.',
+        );
+
+        expect(
+          preset.grainAmount,
+          inInclusiveRange(0.0, 1.0),
+          reason: '${preset.name} grain geçersiz.',
+        );
+
+        expect(
+          preset.vignetteAmount,
+          inInclusiveRange(0.0, 1.0),
+          reason: '${preset.name} vignette geçersiz.',
         );
       }
     });
 
-    test('preset mevcut tarifin diğer alanlarını korur', () {
+    test('preset bağımsız alanları korur', () {
       final EditRecipe initialRecipe = EditRecipe.initial().copyWith(
         dateEnabled: true,
         dateText: '26 07 26',
-        grainAmount: 0.40,
         frameId: 'polaroid_white',
+        lightLeakId: 'red_left',
       );
 
       final VintagePreset preset = builtInVintagePresets.firstWhere(
@@ -75,10 +89,17 @@ void main() {
       final EditRecipe result = preset.applyTo(initialRecipe);
 
       expect(result.presetId, 'summer_98');
+
+      expect(result.grainAmount, preset.grainAmount);
+
+      expect(result.vignetteAmount, preset.vignetteAmount);
+
       expect(result.dateEnabled, isTrue);
       expect(result.dateText, '26 07 26');
-      expect(result.grainAmount, 0.40);
+
       expect(result.frameId, 'polaroid_white');
+
+      expect(result.lightLeakId, 'red_left');
     });
 
     test('preset bilgisi JSON dönüşümünde korunur', () {
@@ -93,11 +114,20 @@ void main() {
       final EditRecipe restored = EditRecipe.fromJsonString(json);
 
       expect(restored.presetId, 'faded_memory');
+
       expect(restored.brightness, closeTo(preset.brightness, 0.0001));
+
       expect(restored.contrast, closeTo(preset.contrast, 0.0001));
+
       expect(restored.saturation, closeTo(preset.saturation, 0.0001));
+
       expect(restored.warmth, closeTo(preset.warmth, 0.0001));
+
       expect(restored.fade, closeTo(preset.fade, 0.0001));
+
+      expect(restored.grainAmount, closeTo(preset.grainAmount, 0.0001));
+
+      expect(restored.vignetteAmount, closeTo(preset.vignetteAmount, 0.0001));
     });
   });
 }

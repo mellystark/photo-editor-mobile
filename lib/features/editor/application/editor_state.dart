@@ -9,6 +9,7 @@ class EditorState {
     required this.recipe,
     required this.isSaving,
     required this.hasUnsavedChanges,
+    required this.isPositioningLight,
     required this.saveError,
     required this.lastSavedAt,
   });
@@ -19,6 +20,9 @@ class EditorState {
   final bool isSaving;
   final bool hasUnsavedChanges;
 
+  /// Kullanıcı ışığı fotoğraf üzerinde sürükleyerek konumlandırıyor mu?
+  final bool isPositioningLight;
+
   final String? saveError;
   final DateTime? lastSavedAt;
 
@@ -27,6 +31,7 @@ class EditorState {
     EditRecipe? recipe,
     bool? isSaving,
     bool? hasUnsavedChanges,
+    bool? isPositioningLight,
     Object? saveError = _unsetEditorStateValue,
     DateTime? lastSavedAt,
   }) {
@@ -35,6 +40,7 @@ class EditorState {
       recipe: recipe ?? this.recipe,
       isSaving: isSaving ?? this.isSaving,
       hasUnsavedChanges: hasUnsavedChanges ?? this.hasUnsavedChanges,
+      isPositioningLight: isPositioningLight ?? this.isPositioningLight,
       saveError: identical(saveError, _unsetEditorStateValue)
           ? this.saveError
           : saveError as String?,
