@@ -18,6 +18,72 @@ class _PresetsPageState extends ConsumerState<PresetsPage> {
     Future.microtask(() => ref.read(presetRepositoryProvider).ensureBuiltIns());
   }
 
+  Future<void> _rename(Preset preset) async {
+    final TextEditingController controller = TextEditingController(
+      text: preset.name,
+    );
+    final String? name = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Preset’i Yeniden Adlandır'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 50,
+          decoration: const InputDecoration(labelText: 'Preset adı'),
+          onSubmitted: (value) {
+            if (value.trim().isNotEmpty) {
+              Navigator.pop(dialogContext, value);
+            }
+          },
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (controller.text.trim().isNotEmpty) {
+                Navigator.pop(dialogContext, controller.text);
+              }
+            },
+            child: const Text('Kaydet'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (name != null && mounted) {
+      await ref.read(presetRepositoryProvider).rename(preset, name);
+    }
+  }
+
+  Future<void> _delete(Preset preset) async {
+    final bool confirmed =
+        await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Preset silinsin mi?'),
+            content: Text('“${preset.name}” kalıcı olarak silinecek.'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('Vazgeç'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('Sil'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+    if (confirmed && mounted) {
+      await ref.read(presetRepositoryProvider).delete(preset);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final AsyncValue<List<Preset>> presets = ref.watch(customPresetsProvider);
@@ -63,12 +129,42 @@ class _PresetsPageState extends ConsumerState<PresetsPage> {
                               ),
                             ),
                             if (!preset.isBuiltIn)
-                              IconButton(
-                                tooltip: 'Preset’i sil',
-                                onPressed: () => ref
-                                    .read(presetRepositoryProvider)
-                                    .delete(preset),
-                                icon: const Icon(Icons.delete_outline),
+                              PopupMenuButton<String>(
+                                tooltip: 'Preset işlemleri',
+                                onSelected: (value) {
+                                  switch (value) {
+                                    case 'rename':
+                                      _rename(preset);
+                                    case 'up':
+                                      ref
+                                          .read(presetRepositoryProvider)
+                                          .moveCustom(preset, items, -1);
+                                    case 'down':
+                                      ref
+                                          .read(presetRepositoryProvider)
+                                          .moveCustom(preset, items, 1);
+                                    case 'delete':
+                                      _delete(preset);
+                                  }
+                                },
+                                itemBuilder: (_) => const [
+                                  PopupMenuItem(
+                                    value: 'rename',
+                                    child: Text('Yeniden Adlandır'),
+                                  ),
+                                  PopupMenuItem(
+                                    value: 'up',
+                                    child: Text('Yukarı Taşı'),
+                                  ),
+                                  PopupMenuItem(
+                                    value: 'down',
+                                    child: Text('Aşağı Taşı'),
+                                  ),
+                                  PopupMenuItem(
+                                    value: 'delete',
+                                    child: Text('Sil'),
+                                  ),
+                                ],
                               ),
                           ],
                         ),

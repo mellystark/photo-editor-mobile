@@ -225,6 +225,17 @@ final class AppDatabase extends _$AppDatabase {
     );
   }
 
+  Future<int> setPresetSortOrder(String id, int sortOrder, DateTime updatedAt) {
+    return (update(
+      presets,
+    )..where((table) => table.id.equals(id) & table.isBuiltIn.not())).write(
+      PresetsCompanion(
+        sortOrder: Value(sortOrder),
+        updatedAt: Value(updatedAt),
+      ),
+    );
+  }
+
   Future<int> deleteCustomPreset(String id) {
     return (delete(
       presets,

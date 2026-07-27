@@ -68,6 +68,7 @@ class PresetRepository {
         recipeJson: reusable.toJsonString(),
         createdAt: now,
         updatedAt: now,
+        sortOrder: Value(now.microsecondsSinceEpoch),
       ),
     );
   }
@@ -84,6 +85,27 @@ class PresetRepository {
     return _database
         .setPresetFavorite(preset.id, !preset.isFavorite, DateTime.now())
         .then((_) {});
+  }
+
+  Future<void> moveCustom(
+    Preset preset,
+    List<Preset> visiblePresets,
+    int offset,
+  ) async {
+    final List<Preset> custom =
+        visiblePresets.where((item) => !item.isBuiltIn).toList()
+          ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+    final int currentIndex = custom.indexWhere((item) => item.id == preset.id);
+    final int targetIndex = currentIndex + offset;
+    if (currentIndex < 0 || targetIndex < 0 || targetIndex >= custom.length) {
+      return;
+    }
+    final Preset target = custom[targetIndex];
+    final DateTime now = DateTime.now();
+    await _database.transaction(() async {
+      await _database.setPresetSortOrder(preset.id, target.sortOrder, now);
+      await _database.setPresetSortOrder(target.id, preset.sortOrder, now);
+    });
   }
 
   Future<void> delete(Preset preset) async {
