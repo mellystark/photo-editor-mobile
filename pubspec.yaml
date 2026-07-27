@@ -43,6 +43,8 @@ dependencies:
   image: ^4.9.1
   drift: ^2.34.2
   drift_flutter: ^0.3.1
+  shared_preferences: ^2.5.4
+  package_info_plus: ^9.0.0
 
 dev_dependencies:
   flutter_test:

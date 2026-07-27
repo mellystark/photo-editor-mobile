@@ -146,6 +146,13 @@ class _HomePageState extends ConsumerState<HomePage> {
           'Analog Lab',
           style: TextStyle(fontWeight: FontWeight.w700),
         ),
+        actions: [
+          IconButton(
+            tooltip: 'Ayarlar',
+            onPressed: () => context.pushNamed('settings'),
+            icon: const Icon(Icons.settings_outlined),
+          ),
+        ],
       ),
       body: SafeArea(
         child: ListView(
