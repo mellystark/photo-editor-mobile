@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/models/edit_recipe.dart';
 import '../../../domain/models/editor_session.dart';
+import '../../settings/application/settings_store.dart';
 import '../application/export_service.dart';
 import '../domain/export_models.dart';
 import '../../../data/repositories/project_repository.dart';
@@ -24,6 +25,25 @@ class _ExportPageState extends ConsumerState<ExportPage> {
   ExportFormat _format = ExportFormat.jpeg;
   ExportState _state = const ExportState();
   ExportCancellationToken? _cancellationToken;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadDefaults();
+  }
+
+  Future<void> _loadDefaults() async {
+    const SettingsStore store = SettingsStore();
+    final (ExportQuality quality, ExportFormat format) = await (
+      store.quality(),
+      store.format(),
+    ).wait;
+    if (!mounted || _isBusy) return;
+    setState(() {
+      _quality = quality;
+      _format = format;
+    });
+  }
 
   bool get _isBusy =>
       _state.stage != ExportStage.idle &&

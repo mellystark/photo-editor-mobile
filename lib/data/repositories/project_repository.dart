@@ -221,10 +221,14 @@ class ProjectRepository {
 
   Future<int> cleanupOrphans({
     Duration minimumAge = const Duration(hours: 24),
+    Directory? projectRoot,
   }) async {
     final List<Project> projects = await _database.getAllProjects();
-    if (projects.isEmpty) return 0;
-    final Directory root = File(projects.first.originalImagePath).parent.parent;
+    final Directory? inferredRoot = projects.isEmpty
+        ? null
+        : File(projects.first.originalImagePath).parent.parent;
+    final Directory? root = projectRoot ?? inferredRoot;
+    if (root == null) return 0;
     if (!await root.exists() || p.basename(root.path) != 'projects') return 0;
     final Set<String> liveIds = projects.map((project) => project.id).toSet();
     final DateTime threshold = DateTime.now().subtract(minimumAge);

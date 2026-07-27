@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -26,7 +28,25 @@ class _HomePageState extends ConsumerState<HomePage> {
     // kaybolan seçimi uygulama açılışında kurtarmayı dene.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _recoverLostPhoto();
+      _cleanupOrphanedFiles();
     });
+  }
+
+  Future<void> _cleanupOrphanedFiles() async {
+    try {
+      final Directory root = await ref
+          .read(photoImportServiceProvider)
+          .projectRootDirectory();
+      final int removed = await ref
+          .read(projectRepositoryProvider)
+          .cleanupOrphans(projectRoot: root);
+      if (removed > 0) {
+        debugPrint('$removed kullanılmayan proje dosyası temizlendi.');
+      }
+    } catch (error, stackTrace) {
+      debugPrint('Arka plan dosya temizliği tamamlanamadı: $error');
+      debugPrintStack(stackTrace: stackTrace);
+    }
   }
 
   Future<void> _recoverLostPhoto() async {
