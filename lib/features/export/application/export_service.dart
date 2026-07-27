@@ -51,6 +51,7 @@ class ExportService {
     );
     final String outputPath = p.join(temporaryDirectory.path, displayName);
     final String temporaryPath = '$outputPath.tmp';
+    String? preparedSourcePath;
 
     try {
       await _deleteIfExists(temporaryPath);
@@ -67,19 +68,61 @@ class ExportService {
       onStateChanged?.call(
         const ExportState(stage: ExportStage.rendering, progress: 0.2),
       );
+      String renderSourcePath = source.path;
+      Map<String, dynamic> renderRecipe = recipe.toJson();
+      if (Platform.isAndroid && options.quality.maxLongEdge != null) {
+        final String requestId =
+            '${DateTime.now().microsecondsSinceEpoch}_${projectId.hashCode}';
+        cancellationToken?.attach(() {
+          _channel.invokeMethod<void>('cancelExport', <String, Object>{
+            'requestId': requestId,
+          });
+        });
+        late final _PreparedExportSource prepared;
+        try {
+          prepared = await _prepareAndroidSource(
+            sourcePath: source.path,
+            recipe: recipe,
+            maxLongEdge: options.quality.maxLongEdge!,
+            requestId: requestId,
+          );
+        } finally {
+          cancellationToken?.detach();
+        }
+        preparedSourcePath = prepared.path;
+        renderSourcePath = prepared.path;
+        renderRecipe = <String, dynamic>{
+          ...renderRecipe,
+          'rotationQuarterTurns': 0,
+          'cropRatio': 'original',
+          'cropScale': 1.0,
+          'cropOffsetX': 0.0,
+          'cropOffsetY': 0.0,
+          'cropGeometryVersion': 1,
+          'cropLeft': 0.0,
+          'cropTop': 0.0,
+          'cropRight': 1.0,
+          'cropBottom': 1.0,
+        };
+      }
+      _throwIfCancelled(cancellationToken);
       final Map<String, Object> rendered =
           await compute<Map<String, Object>, Map<String, Object>>(
             _renderExport,
             <String, Object>{
-              'sourcePath': source.path,
+              'sourcePath': renderSourcePath,
               'outputPath': temporaryPath,
-              'recipe': recipe.toJson(),
+              'recipe': renderRecipe,
               'projectId': projectId,
               'format': options.format.name,
               'maxLongEdge': options.quality.maxLongEdge ?? 0,
               'jpegQuality': options.quality.jpegQuality,
             },
           );
+      if (preparedSourcePath != null) {
+        await _deleteIfExists(preparedSourcePath);
+        preparedSourcePath = null;
+      }
       _throwIfCancelled(cancellationToken);
       await File(temporaryPath).rename(outputPath);
 
@@ -108,10 +151,19 @@ class ExportService {
       return result;
     } on PlatformException catch (error, stackTrace) {
       await _deleteIfExists(temporaryPath);
+      if (preparedSourcePath != null) {
+        await _deleteIfExists(preparedSourcePath);
+      }
       debugPrint('Galeriye kaydetme hatası: $error');
       debugPrintStack(stackTrace: stackTrace);
       throw ExportException(
-        error.code == 'NO_SPACE'
+        error.code == 'OUT_OF_MEMORY'
+            ? 'Fotoğraf bu cihazın bellek sınırını aşıyor. Daha düşük kaliteyi deneyin.'
+            : error.code == 'DECODE_ERROR'
+            ? 'Fotoğraf dosyası bozuk veya desteklenmeyen bir biçimde.'
+            : error.code == 'CANCELLED'
+            ? 'Dışa aktarma iptal edildi.'
+            : error.code == 'NO_SPACE'
             ? 'Cihazda fotoğrafı kaydetmek için yeterli boş alan yok.'
             : error.code == 'PERMISSION_DENIED'
             ? 'Galeri izni reddedildi. Android ayarlarından izin verip tekrar deneyin.'
@@ -119,9 +171,15 @@ class ExportService {
       );
     } on ExportException {
       await _deleteIfExists(temporaryPath);
+      if (preparedSourcePath != null) {
+        await _deleteIfExists(preparedSourcePath);
+      }
       rethrow;
     } catch (error, stackTrace) {
       await _deleteIfExists(temporaryPath);
+      if (preparedSourcePath != null) {
+        await _deleteIfExists(preparedSourcePath);
+      }
       debugPrint('Dışa aktarma hatası: $error');
       debugPrintStack(stackTrace: stackTrace);
       throw const ExportException(
@@ -129,6 +187,42 @@ class ExportService {
         'yeterli boş alan bulunduğunu kontrol edin.',
       );
     }
+  }
+
+  Future<_PreparedExportSource> _prepareAndroidSource({
+    required String sourcePath,
+    required EditRecipe recipe,
+    required int maxLongEdge,
+    required String requestId,
+  }) async {
+    final Object? response = await _channel
+        .invokeMethod<Object?>('prepareExportSource', <String, Object>{
+          'sourcePath': sourcePath,
+          'requestId': requestId,
+          'maxLongEdge': maxLongEdge,
+          'quarterTurns': recipe.rotationQuarterTurns,
+          'cropLeft': recipe.cropLeft,
+          'cropTop': recipe.cropTop,
+          'cropRight': recipe.cropRight,
+          'cropBottom': recipe.cropBottom,
+        });
+    return switch (response) {
+      <Object?, Object?>{
+        'path': final String path,
+        'width': final int width,
+        'height': final int height,
+        'sampleSize': final int sampleSize,
+      } =>
+        _PreparedExportSource(
+          path: path,
+          width: width,
+          height: height,
+          sampleSize: sampleSize,
+        ),
+      _ => throw const ExportException(
+        'Android görüntü hazırlayıcı geçersiz bir sonuç döndürdü.',
+      ),
+    };
   }
 
   Future<void> share(ExportResult result) {
@@ -148,6 +242,20 @@ class ExportService {
   Future<void> openAppSettings() {
     return _channel.invokeMethod<void>('openAppSettings');
   }
+}
+
+class _PreparedExportSource {
+  const _PreparedExportSource({
+    required this.path,
+    required this.width,
+    required this.height,
+    required this.sampleSize,
+  });
+
+  final String path;
+  final int width;
+  final int height;
+  final int sampleSize;
 }
 
 Future<void> _deleteIfExists(String path) async {

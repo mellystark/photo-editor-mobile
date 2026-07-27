@@ -129,9 +129,25 @@ class ExportMemoryPlan {
 
 class ExportCancellationToken {
   bool _cancelled = false;
+  VoidCallback? _onCancel;
   bool get isCancelled => _cancelled;
-  void cancel() => _cancelled = true;
+  void cancel() {
+    if (_cancelled) return;
+    _cancelled = true;
+    _onCancel?.call();
+  }
+
+  void attach(VoidCallback callback) {
+    _onCancel = callback;
+    if (_cancelled) callback();
+  }
+
+  void detach() {
+    _onCancel = null;
+  }
 }
+
+typedef VoidCallback = void Function();
 
 String createExportFileName(DateTime date, ExportFormat format) {
   String two(int value) => value.toString().padLeft(2, '0');

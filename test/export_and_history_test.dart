@@ -49,6 +49,22 @@ void main() {
       );
     });
 
+    test('iptal callback yalnız bir kez çalışır ve detach edilebilir', () {
+      final ExportCancellationToken token = ExportCancellationToken();
+      int calls = 0;
+      token.attach(() => calls++);
+      token.cancel();
+      token.cancel();
+      expect(token.isCancelled, isTrue);
+      expect(calls, 1);
+
+      final ExportCancellationToken detached = ExportCancellationToken();
+      detached.attach(() => calls++);
+      detached.detach();
+      detached.cancel();
+      expect(calls, 1);
+    });
+
     test('108 MP standart plan hedef decode boyutunu sınırlar', () {
       final ExportMemoryPlan plan = ExportMemoryPlan.calculate(
         sourceWidth: 12000,

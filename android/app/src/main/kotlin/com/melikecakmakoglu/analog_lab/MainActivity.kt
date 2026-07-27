@@ -4,6 +4,9 @@ import android.Manifest
 import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import android.net.Uri
 import android.os.Build
 import android.os.StatFs
@@ -12,16 +15,23 @@ import android.provider.Settings
 import androidx.core.content.FileProvider
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.exifinterface.media.ExifInterface
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.util.concurrent.Executors
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CancellationException
 
 class MainActivity : FlutterActivity() {
     private val channelName = "analog_lab/media"
     private val storagePermissionRequest = 4201
     private var pendingGallerySave: PendingGallerySave? = null
+    private val exportExecutor = Executors.newSingleThreadExecutor()
+    private val cancelledExports = ConcurrentHashMap.newKeySet<String>()
 
     private data class PendingGallerySave(
         val path: String,
@@ -39,6 +49,59 @@ class MainActivity : FlutterActivity() {
             try {
                 when (call.method) {
                     "availableBytes" -> result.success(StatFs(cacheDir.path).availableBytes)
+                    "prepareExportSource" -> {
+                        val sourcePath = call.argument<String>("sourcePath")!!
+                        val requestId = call.argument<String>("requestId")!!
+                        val maxLongEdge = call.argument<Int>("maxLongEdge")!!
+                        val quarterTurns = call.argument<Int>("quarterTurns") ?: 0
+                        val cropLeft = call.argument<Double>("cropLeft") ?: 0.0
+                        val cropTop = call.argument<Double>("cropTop") ?: 0.0
+                        val cropRight = call.argument<Double>("cropRight") ?: 1.0
+                        val cropBottom = call.argument<Double>("cropBottom") ?: 1.0
+                        exportExecutor.execute {
+                            try {
+                                val prepared = prepareExportSource(
+                                    sourcePath,
+                                    maxLongEdge,
+                                    quarterTurns,
+                                    cropLeft,
+                                    cropTop,
+                                    cropRight,
+                                    cropBottom,
+                                    { cancelledExports.contains(requestId) },
+                                )
+                                cancelledExports.remove(requestId)
+                                runOnUiThread { result.success(prepared) }
+                            } catch (error: CancellationException) {
+                                cancelledExports.remove(requestId)
+                                runOnUiThread {
+                                    result.error("CANCELLED", "Dışa aktarma iptal edildi.", null)
+                                }
+                            } catch (error: OutOfMemoryError) {
+                                cancelledExports.remove(requestId)
+                                runOnUiThread {
+                                    result.error(
+                                        "OUT_OF_MEMORY",
+                                        "Fotoğraf bu cihazın bellek sınırını aşıyor.",
+                                        null,
+                                    )
+                                }
+                            } catch (error: Exception) {
+                                cancelledExports.remove(requestId)
+                                runOnUiThread {
+                                    result.error(
+                                        "DECODE_ERROR",
+                                        error.localizedMessage,
+                                        null,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    "cancelExport" -> {
+                        cancelledExports.add(call.argument<String>("requestId")!!)
+                        result.success(null)
+                    }
                     "saveToGallery" -> {
                         val path = call.argument<String>("path")!!
                         val displayName = call.argument<String>("displayName")!!
@@ -100,6 +163,158 @@ class MainActivity : FlutterActivity() {
             } catch (error: Exception) {
                 result.error("MEDIA_ERROR", error.localizedMessage, null)
             }
+        }
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        exportExecutor.shutdownNow()
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
+    private fun prepareExportSource(
+        sourcePath: String,
+        maxLongEdge: Int,
+        quarterTurns: Int,
+        cropLeft: Double,
+        cropTop: Double,
+        cropRight: Double,
+        cropBottom: Double,
+        isCancelled: () -> Boolean,
+    ): Map<String, Any> {
+        if (isCancelled()) throw CancellationException()
+        require(maxLongEdge in 256..8192) { "Geçersiz hedef çözünürlük." }
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(sourcePath, bounds)
+        require(bounds.outWidth > 0 && bounds.outHeight > 0) {
+            "Fotoğraf dosyası çözümlenemedi."
+        }
+
+        val cropFraction = minOf(
+            (cropRight - cropLeft).coerceIn(0.02, 1.0),
+            (cropBottom - cropTop).coerceIn(0.02, 1.0),
+        )
+        val requiredDecodedEdge = (maxLongEdge / cropFraction).toInt()
+            .coerceAtMost(8192)
+        var sampleSize = 1
+        while (
+            maxOf(bounds.outWidth, bounds.outHeight) / (sampleSize * 2) >=
+            requiredDecodedEdge
+        ) {
+            sampleSize *= 2
+        }
+
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        var working = BitmapFactory.decodeFile(sourcePath, options)
+            ?: error("Fotoğraf dosyası çözümlenemedi.")
+        if (isCancelled()) {
+            working.recycle()
+            throw CancellationException()
+        }
+
+        fun replace(next: Bitmap) {
+            if (next !== working && !working.isRecycled) working.recycle()
+            working = next
+        }
+
+        val exif = ExifInterface(sourcePath)
+        val exifMatrix = Matrix()
+        when (
+            exif.getAttributeInt(
+                ExifInterface.TAG_ORIENTATION,
+                ExifInterface.ORIENTATION_NORMAL,
+            )
+        ) {
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> exifMatrix.setScale(-1f, 1f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> exifMatrix.setRotate(180f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> exifMatrix.setScale(1f, -1f)
+            ExifInterface.ORIENTATION_TRANSPOSE -> {
+                exifMatrix.setRotate(90f)
+                exifMatrix.postScale(-1f, 1f)
+            }
+            ExifInterface.ORIENTATION_ROTATE_90 -> exifMatrix.setRotate(90f)
+            ExifInterface.ORIENTATION_TRANSVERSE -> {
+                exifMatrix.setRotate(-90f)
+                exifMatrix.postScale(-1f, 1f)
+            }
+            ExifInterface.ORIENTATION_ROTATE_270 -> exifMatrix.setRotate(-90f)
+        }
+        if (!exifMatrix.isIdentity) {
+            replace(
+                Bitmap.createBitmap(
+                    working,
+                    0,
+                    0,
+                    working.width,
+                    working.height,
+                    exifMatrix,
+                    true,
+                ),
+            )
+        }
+        if (isCancelled()) {
+            working.recycle()
+            throw CancellationException()
+        }
+
+        val normalizedTurns = ((quarterTurns % 4) + 4) % 4
+        if (normalizedTurns != 0) {
+            replace(
+                Bitmap.createBitmap(
+                    working,
+                    0,
+                    0,
+                    working.width,
+                    working.height,
+                    Matrix().apply { setRotate(normalizedTurns * 90f) },
+                    true,
+                ),
+            )
+        }
+
+        val left = (cropLeft.coerceIn(0.0, 1.0) * working.width)
+            .toInt()
+            .coerceIn(0, working.width - 1)
+        val top = (cropTop.coerceIn(0.0, 1.0) * working.height)
+            .toInt()
+            .coerceIn(0, working.height - 1)
+        val right = kotlin.math.ceil(
+            cropRight.coerceIn(0.0, 1.0) * working.width,
+        ).toInt().coerceIn(left + 1, working.width)
+        val bottom = kotlin.math.ceil(
+            cropBottom.coerceIn(0.0, 1.0) * working.height,
+        ).toInt().coerceIn(top + 1, working.height)
+        replace(Bitmap.createBitmap(working, left, top, right - left, bottom - top))
+        if (isCancelled()) {
+            working.recycle()
+            throw CancellationException()
+        }
+
+        val longEdge = maxOf(working.width, working.height)
+        if (longEdge > maxLongEdge) {
+            val scale = maxLongEdge.toDouble() / longEdge
+            val width = (working.width * scale).toInt().coerceAtLeast(1)
+            val height = (working.height * scale).toInt().coerceAtLeast(1)
+            replace(Bitmap.createScaledBitmap(working, width, height, true))
+        }
+
+        val output = File.createTempFile("analog_lab_prepared_", ".png", cacheDir)
+        try {
+            FileOutputStream(output).use { stream ->
+                check(working.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
+                    "Hazırlanan fotoğraf kodlanamadı."
+                }
+            }
+            return mapOf(
+                "path" to output.absolutePath,
+                "width" to working.width,
+                "height" to working.height,
+                "sampleSize" to sampleSize,
+            )
+        } finally {
+            if (!working.isRecycled) working.recycle()
         }
     }
 
