@@ -72,6 +72,13 @@ class MainActivity : FlutterActivity() {
                         )
                         result.success(null)
                     }
+                    "shareStored" -> {
+                        shareStored(
+                            call.argument<String>("path")!!,
+                            call.argument<String>("mimeType")!!,
+                        )
+                        result.success(null)
+                    }
                     "openGallery" -> {
                         openGallery(
                             call.argument<String>("uri"),
@@ -161,6 +168,28 @@ class MainActivity : FlutterActivity() {
             "$packageName.fileprovider",
             File(path),
         )
+        startActivity(
+            Intent.createChooser(
+                Intent(Intent.ACTION_SEND).apply {
+                    type = mimeType
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                },
+                "Fotoğrafı paylaş",
+            ),
+        )
+    }
+
+    private fun shareStored(path: String, mimeType: String) {
+        val uri = if (path.startsWith("content://")) {
+            Uri.parse(path)
+        } else {
+            FileProvider.getUriForFile(
+                this,
+                "$packageName.fileprovider",
+                File(path),
+            )
+        }
         startActivity(
             Intent.createChooser(
                 Intent(Intent.ACTION_SEND).apply {
