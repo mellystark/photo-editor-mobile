@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../domain/models/edit_recipe.dart';
 import '../../../domain/models/editor_session.dart';
 import '../../../domain/models/vintage_preset.dart';
+import '../../../data/database/app_database.dart';
 import '../../../data/repositories/preset_repository.dart';
 import '../application/editor_controller.dart';
 import '../application/editor_state.dart';
@@ -504,6 +505,7 @@ class _EditorPanelState extends State<_EditorPanel> {
         projectId: widget.projectId,
         recipe: widget.state.recipe,
         onPresetSelected: widget.onPresetSelected,
+        onStoredPresetSelected: widget.controller.applyStoredPreset,
       ),
       _EditorSection.adjustments => _AdjustmentsSection(
         recipe: widget.state.recipe,
@@ -1267,12 +1269,13 @@ class _EffectSlider extends StatelessWidget {
   }
 }
 
-class _PresetsSection extends StatelessWidget {
+class _PresetsSection extends ConsumerWidget {
   const _PresetsSection({
     required this.photoPath,
     required this.projectId,
     required this.recipe,
     required this.onPresetSelected,
+    required this.onStoredPresetSelected,
   });
 
   final String photoPath;
@@ -1280,18 +1283,43 @@ class _PresetsSection extends StatelessWidget {
   final EditRecipe recipe;
 
   final ValueChanged<VintagePreset> onPresetSelected;
+  final void Function(String presetId, EditRecipe recipe)
+  onStoredPresetSelected;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final List<Preset> customPresets =
+        ref
+            .watch(customPresetsProvider)
+            .asData
+            ?.value
+            .where((preset) => !preset.isBuiltIn)
+            .toList() ??
+        const <Preset>[];
     return SizedBox(
       height: 122,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        itemCount: builtInVintagePresets.length,
+        itemCount: builtInVintagePresets.length + customPresets.length,
         separatorBuilder: (context, index) {
           return const SizedBox(width: 10);
         },
         itemBuilder: (context, index) {
+          if (index >= builtInVintagePresets.length) {
+            final Preset preset =
+                customPresets[index - builtInVintagePresets.length];
+            final EditRecipe stored = EditRecipe.fromJsonString(
+              preset.recipeJson,
+            );
+            return _StoredPresetCard(
+              photoPath: photoPath,
+              projectId: projectId,
+              preset: preset,
+              recipe: stored,
+              isSelected: recipe.presetId == preset.id,
+              onTap: () => onStoredPresetSelected(preset.id, stored),
+            );
+          }
           final VintagePreset preset = builtInVintagePresets[index];
 
           final bool isSelected = _isPresetSelected(
@@ -1309,6 +1337,91 @@ class _PresetsSection extends StatelessWidget {
             },
           );
         },
+      ),
+    );
+  }
+}
+
+class _StoredPresetCard extends StatelessWidget {
+  const _StoredPresetCard({
+    required this.photoPath,
+    required this.projectId,
+    required this.preset,
+    required this.recipe,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  final String photoPath;
+  final String projectId;
+  final Preset preset;
+  final EditRecipe recipe;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color borderColor = isSelected
+        ? Theme.of(context).colorScheme.primary
+        : Theme.of(context).colorScheme.outlineVariant;
+    return SizedBox(
+      width: 92,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Column(
+          children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 160),
+              width: 82,
+              height: 82,
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: borderColor,
+                  width: isSelected ? 3 : 1,
+                ),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(9),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    PhotoEffectLayer(
+                      recipe: recipe,
+                      grainSeed: createStableEffectSeed(
+                        '$projectId:${preset.id}',
+                      ),
+                      child: Image.file(
+                        File(photoPath),
+                        fit: BoxFit.cover,
+                        cacheWidth: 220,
+                        gaplessPlayback: true,
+                        errorBuilder: (_, _, _) =>
+                            const ColoredBox(color: Colors.black26),
+                      ),
+                    ),
+                    if (isSelected)
+                      const Align(
+                        alignment: Alignment.topRight,
+                        child: Icon(Icons.check_circle, size: 22),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              preset.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w400,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -144,6 +144,51 @@ class EditorController extends Notifier<EditorState> {
     _updateRecipe(preset.applyTo(state.recipe));
   }
 
+  void applyStoredPreset(String presetId, EditRecipe stored) {
+    final EditRecipe current = state.recipe;
+    _updateRecipe(
+      current.copyWith(
+        presetId: presetId,
+        brightness: stored.brightness,
+        contrast: stored.contrast,
+        saturation: stored.saturation,
+        warmth: stored.warmth,
+        fade: stored.fade,
+        grainAmount: stored.grainAmount,
+        vignetteAmount: stored.vignetteAmount,
+        dustId: stored.dustId,
+        dustOpacity: stored.dustOpacity,
+        dustRotation: stored.dustRotation,
+        dustScale: stored.dustScale,
+        dustOffsetX: stored.dustOffsetX,
+        dustOffsetY: stored.dustOffsetY,
+        dustVariation: stored.dustVariation,
+        scratchId: stored.scratchId,
+        scratchOpacity: stored.scratchOpacity,
+        scratchRotation: stored.scratchRotation,
+        scratchScale: stored.scratchScale,
+        scratchOffsetX: stored.scratchOffsetX,
+        scratchOffsetY: stored.scratchOffsetY,
+        scratchVariation: stored.scratchVariation,
+        lightLeakId: stored.lightLeakId,
+        lightLeakOpacity: stored.lightLeakOpacity,
+        lightLeakRotation: stored.lightLeakRotation,
+        lightLeakScale: stored.lightLeakScale,
+        lightLeakOffsetX: stored.lightLeakOffsetX,
+        lightLeakOffsetY: stored.lightLeakOffsetY,
+        sunRayId: stored.sunRayId,
+        sunRayOpacity: stored.sunRayOpacity,
+        sunRayRotation: stored.sunRayRotation,
+        sunRayScale: stored.sunRayScale,
+        sunRayOffsetX: stored.sunRayOffsetX,
+        sunRayOffsetY: stored.sunRayOffsetY,
+        sunRayVariation: stored.sunRayVariation,
+        frameId: stored.frameId,
+        frameOpacity: stored.frameOpacity,
+      ),
+    );
+  }
+
   void selectLightLeak(LightLeakStyle? style) {
     if (style == null) {
       state = state.copyWith(isPositioningLight: false);
