@@ -163,49 +163,56 @@ class _EditorPageState extends ConsumerState<EditorPage> {
               child: Semantics(
                 label: 'Önce ve sonra karşılaştırması',
                 hint: 'Orijinal fotoğrafı görmek için basılı tutun',
-                child: GestureDetector(
-                  onLongPressStart: (_) {
-                    setState(() => _showOriginal = true);
-                  },
-                  onLongPressEnd: (_) {
-                    setState(() => _showOriginal = false);
-                  },
-                  child: PhotoEffectPreview(
-                    photoPath: session.photo.previewPath,
-                    imageWidth: session.photo.width,
-                    imageHeight: session.photo.height,
-                    recipe: _showOriginal
-                        ? EditRecipe.initial().copyWith(
-                            cropGeometryVersion:
-                                editorState.recipe.cropGeometryVersion,
-                            cropLeft: editorState.recipe.cropLeft,
-                            cropTop: editorState.recipe.cropTop,
-                            cropRight: editorState.recipe.cropRight,
-                            cropBottom: editorState.recipe.cropBottom,
-                            rotationQuarterTurns:
-                                editorState.recipe.rotationQuarterTurns,
-                          )
-                        : editorState.recipe,
-                    grainSeed: createStableEffectSeed(session.photo.projectId),
-                    lightPositioningEnabled:
-                        !_showOriginal && editorState.isPositioningLight,
-                    datePositioningEnabled:
-                        !_showOriginal && editorState.isPositioningDate,
-                    cropPositioningEnabled:
-                        !_showOriginal && editorState.isPositioningCrop,
-                    onLightPositionChanged: (position) {
-                      controller.updateLightLeakPosition(
-                        x: position.dx,
-                        y: position.dy,
-                      );
+                child: Listener(
+                  onPointerDown: (_) => controller.beginEditTransaction(),
+                  onPointerUp: (_) => controller.commitEditTransaction(),
+                  onPointerCancel: (_) => controller.cancelEditTransaction(),
+                  child: GestureDetector(
+                    onLongPressStart: (_) {
+                      setState(() => _showOriginal = true);
                     },
-                    onDatePositionChanged: (position) {
-                      controller.updateDatePosition(
-                        x: position.dx,
-                        y: position.dy,
-                      );
+                    onLongPressEnd: (_) {
+                      setState(() => _showOriginal = false);
                     },
-                    onCropRectChanged: controller.updateCropRect,
+                    child: PhotoEffectPreview(
+                      photoPath: session.photo.previewPath,
+                      imageWidth: session.photo.width,
+                      imageHeight: session.photo.height,
+                      recipe: _showOriginal
+                          ? EditRecipe.initial().copyWith(
+                              cropGeometryVersion:
+                                  editorState.recipe.cropGeometryVersion,
+                              cropLeft: editorState.recipe.cropLeft,
+                              cropTop: editorState.recipe.cropTop,
+                              cropRight: editorState.recipe.cropRight,
+                              cropBottom: editorState.recipe.cropBottom,
+                              rotationQuarterTurns:
+                                  editorState.recipe.rotationQuarterTurns,
+                            )
+                          : editorState.recipe,
+                      grainSeed: createStableEffectSeed(
+                        session.photo.projectId,
+                      ),
+                      lightPositioningEnabled:
+                          !_showOriginal && editorState.isPositioningLight,
+                      datePositioningEnabled:
+                          !_showOriginal && editorState.isPositioningDate,
+                      cropPositioningEnabled:
+                          !_showOriginal && editorState.isPositioningCrop,
+                      onLightPositionChanged: (position) {
+                        controller.updateLightLeakPosition(
+                          x: position.dx,
+                          y: position.dy,
+                        );
+                      },
+                      onDatePositionChanged: (position) {
+                        controller.updateDatePosition(
+                          x: position.dx,
+                          y: position.dy,
+                        );
+                      },
+                      onCropRectChanged: controller.updateCropRect,
+                    ),
                   ),
                 ),
               ),
@@ -245,6 +252,9 @@ class _EditorPageState extends ConsumerState<EditorPage> {
               onRotateCropRight: controller.rotateCropRight,
               onCropPositioningChanged: controller.setCropPositioning,
               onResetCrop: controller.resetCropAndRotation,
+              onEditStart: controller.beginEditTransaction,
+              onEditCommit: controller.commitEditTransaction,
+              onEditCancel: controller.cancelEditTransaction,
             ),
           ],
         ),
@@ -291,6 +301,9 @@ class _EditorPanel extends StatefulWidget {
     required this.onRotateCropRight,
     required this.onCropPositioningChanged,
     required this.onResetCrop,
+    required this.onEditStart,
+    required this.onEditCommit,
+    required this.onEditCancel,
   });
 
   final String photoPath;
@@ -357,6 +370,9 @@ class _EditorPanel extends StatefulWidget {
   final ValueChanged<bool> onCropPositioningChanged;
 
   final VoidCallback onResetCrop;
+  final VoidCallback onEditStart;
+  final VoidCallback onEditCommit;
+  final VoidCallback onEditCancel;
 
   @override
   State<_EditorPanel> createState() {
@@ -448,92 +464,97 @@ class _EditorPanelState extends State<_EditorPanel> {
       ),
     };
 
-    return Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        color: Theme.of(context).scaffoldBackgroundColor,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxHeight: 500),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
-          child: Column(
-            children: [
-              _SaveStatusRow(state: widget.state),
-              const SizedBox(height: 10),
-              AnimatedSwitcher(
-                duration: const Duration(milliseconds: 180),
-                child: KeyedSubtree(
-                  key: ValueKey(_activeSection),
-                  child: activeContent,
+    return Listener(
+      onPointerDown: (_) => widget.onEditStart(),
+      onPointerUp: (_) => widget.onEditCommit(),
+      onPointerCancel: (_) => widget.onEditCancel(),
+      child: Container(
+        width: double.infinity,
+        decoration: BoxDecoration(
+          color: Theme.of(context).scaffoldBackgroundColor,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 500),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
+            child: Column(
+              children: [
+                _SaveStatusRow(state: widget.state),
+                const SizedBox(height: 10),
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 180),
+                  child: KeyedSubtree(
+                    key: ValueKey(_activeSection),
+                    child: activeContent,
+                  ),
                 ),
-              ),
-              const Divider(height: 24),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    _EditorTool(
-                      icon: Icons.filter_vintage_outlined,
-                      label: 'Filtreler',
-                      isActive: _activeSection == _EditorSection.presets,
-                      onTap: () {
-                        _selectSection(_EditorSection.presets);
-                      },
-                    ),
-                    _EditorTool(
-                      icon: Icons.tune,
-                      label: 'Ayarlar',
-                      isActive: _activeSection == _EditorSection.adjustments,
-                      onTap: () {
-                        _selectSection(_EditorSection.adjustments);
-                      },
-                    ),
-                    _EditorTool(
-                      icon: Icons.grain,
-                      label: 'Film',
-                      isActive: _activeSection == _EditorSection.film,
-                      onTap: () {
-                        _selectSection(_EditorSection.film);
-                      },
-                    ),
-                    _EditorTool(
-                      icon: Icons.wb_sunny_outlined,
-                      label: 'Işık',
-                      isActive: _activeSection == _EditorSection.light,
-                      onTap: () {
-                        _selectSection(_EditorSection.light);
-                      },
-                    ),
-                    _EditorTool(
-                      icon: Icons.calendar_today_outlined,
-                      label: 'Tarih',
-                      isActive: _activeSection == _EditorSection.date,
-                      onTap: () {
-                        _selectSection(_EditorSection.date);
-                      },
-                    ),
-                    _EditorTool(
-                      icon: Icons.crop_square_outlined,
-                      label: 'Çerçeve',
-                      isActive: _activeSection == _EditorSection.frame,
-                      onTap: () {
-                        _selectSection(_EditorSection.frame);
-                      },
-                    ),
-                    _EditorTool(
-                      icon: Icons.crop_rotate,
-                      label: 'Kırp',
-                      isActive: _activeSection == _EditorSection.crop,
-                      onTap: () {
-                        _selectSection(_EditorSection.crop);
-                      },
-                    ),
-                  ],
+                const Divider(height: 24),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      _EditorTool(
+                        icon: Icons.filter_vintage_outlined,
+                        label: 'Filtreler',
+                        isActive: _activeSection == _EditorSection.presets,
+                        onTap: () {
+                          _selectSection(_EditorSection.presets);
+                        },
+                      ),
+                      _EditorTool(
+                        icon: Icons.tune,
+                        label: 'Ayarlar',
+                        isActive: _activeSection == _EditorSection.adjustments,
+                        onTap: () {
+                          _selectSection(_EditorSection.adjustments);
+                        },
+                      ),
+                      _EditorTool(
+                        icon: Icons.grain,
+                        label: 'Film',
+                        isActive: _activeSection == _EditorSection.film,
+                        onTap: () {
+                          _selectSection(_EditorSection.film);
+                        },
+                      ),
+                      _EditorTool(
+                        icon: Icons.wb_sunny_outlined,
+                        label: 'Işık',
+                        isActive: _activeSection == _EditorSection.light,
+                        onTap: () {
+                          _selectSection(_EditorSection.light);
+                        },
+                      ),
+                      _EditorTool(
+                        icon: Icons.calendar_today_outlined,
+                        label: 'Tarih',
+                        isActive: _activeSection == _EditorSection.date,
+                        onTap: () {
+                          _selectSection(_EditorSection.date);
+                        },
+                      ),
+                      _EditorTool(
+                        icon: Icons.crop_square_outlined,
+                        label: 'Çerçeve',
+                        isActive: _activeSection == _EditorSection.frame,
+                        onTap: () {
+                          _selectSection(_EditorSection.frame);
+                        },
+                      ),
+                      _EditorTool(
+                        icon: Icons.crop_rotate,
+                        label: 'Kırp',
+                        isActive: _activeSection == _EditorSection.crop,
+                        onTap: () {
+                          _selectSection(_EditorSection.crop);
+                        },
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
