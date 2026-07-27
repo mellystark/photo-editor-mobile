@@ -80,3 +80,32 @@
 - `flutter analyze`: başarılı, “No issues found”.
 - `flutter test`: başarılı, 29/29.
 - `flutter build apk --debug`: başarılı (490,9 sn).
+
+## V1 completion dalı — 28 Temmuz
+
+- Dal: `release/v1-completion`
+- Ortak `EffectRenderSpec`, `RenderLayer`, normalize crop/konum ve ortak
+  deterministic seed fonksiyonları eklendi.
+- Katman sırası `source → rotation → crop → color → sun → light leak →
+  vignette → grain → dust → scratch → frame → date` olarak tanımlandı.
+- History transaction başlatma/commit/iptal API'si eklendi; 100 ara güncelleme
+  için tek history kaydı testi eklendi.
+- Kamera CTA gerçek `ImageSource.camera` import hattına bağlandı; lost-data
+  recovery aynı servis üzerinden korunuyor.
+- Drift schemaVersion 2: proje son export alanları ve özel preset tablosu;
+  v1→v2 add-column/create-table migration.
+- Üç sayfalı onboarding, kalıcı export/haptic/metadata ayarları, uygulama içi
+  gizlilik ve lisans sayfası eklendi.
+- Store listing, Data Safety, content rating, tester rehberi, privacy/support
+  HTML ve release yardımcı scriptleri eklendi.
+- Son ara doğrulama: `flutter analyze` temiz, `flutter test` 32/32 başarılı.
+
+### Açık release işleri
+
+- Preview/export pixel-diff fixture ve tek renk matrisi uygulaması.
+- Android tile tabanlı 48/108 MP original renderer, iptal/depolama bütçesi.
+- Slider ve pan callback'lerinin transaction API'sine eksiksiz bağlanması.
+- Dust/scratch/sun-ray altışar stil tam editör UI'sı.
+- Preset repository/favoriler ve taslak rename/duplicate/export/share/cleanup.
+- Widget/golden/integration test matrisinin kalan bölümü.
+- Native icon/splash, merged manifest ve 16 KB ELF alignment kesin doğrulaması.
