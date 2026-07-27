@@ -8,19 +8,34 @@ import '../../../domain/models/editor_session.dart';
 import '../../../domain/models/vintage_preset.dart';
 import '../application/editor_controller.dart';
 import '../application/editor_state.dart';
+import '../domain/date_stamp_style.dart';
 import '../domain/light_leak_style.dart';
+import '../domain/photo_frame_style.dart';
+import '../../export/presentation/export_page.dart';
+import 'widgets/crop_section.dart';
+import 'widgets/date_stamp_section.dart';
+import 'widgets/frame_section.dart';
 import 'widgets/photo_effect_preview.dart';
 
-class EditorPage extends ConsumerWidget {
+class EditorPage extends ConsumerStatefulWidget {
   const EditorPage({required this.session, super.key});
 
   final EditorSession session;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<EditorPage> createState() => _EditorPageState();
+}
+
+class _EditorPageState extends ConsumerState<EditorPage> {
+  bool _showOriginal = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final EditorSession session = widget.session;
     final provider = editorControllerProvider(session);
 
     final EditorState editorState = ref.watch(provider);
+
     final EditorController controller = ref.read(provider.notifier);
 
     return Scaffold(
@@ -34,9 +49,77 @@ class EditorPage extends ConsumerWidget {
         ),
         actions: [
           IconButton(
-            tooltip: 'Renk ayarlarını sıfırla',
-            onPressed: controller.resetColorAdjustments,
-            icon: const Icon(Icons.restart_alt),
+            tooltip: 'Önceyi göster',
+            onPressed: () {
+              setState(() => _showOriginal = !_showOriginal);
+            },
+            icon: Icon(
+              _showOriginal ? Icons.visibility : Icons.visibility_outlined,
+            ),
+          ),
+          IconButton(
+            tooltip: 'Geri al',
+            onPressed: editorState.canUndo ? controller.undo : null,
+            icon: const Icon(Icons.undo),
+          ),
+          IconButton(
+            tooltip: 'Yinele',
+            onPressed: editorState.canRedo ? controller.redo : null,
+            icon: const Icon(Icons.redo),
+          ),
+          IconButton(
+            tooltip: 'Fotoğrafı dışa aktar',
+            onPressed: () async {
+              await controller.saveNow();
+              if (!context.mounted) {
+                return;
+              }
+              await Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => ExportPage(
+                    session: session,
+                    recipe: ref.read(provider).recipe,
+                  ),
+                ),
+              );
+            },
+            icon: const Icon(Icons.ios_share),
+          ),
+          PopupMenuButton<String>(
+            tooltip: 'Daha fazla',
+            onSelected: (value) async {
+              if (value != 'reset') return;
+              final bool confirmed =
+                  await showDialog<bool>(
+                    context: context,
+                    builder: (dialogContext) => AlertDialog(
+                      title: const Text('Tüm düzenlemeler kaldırılsın mı?'),
+                      content: const Text(
+                        'Bu işlem fotoğrafı orijinal hâline döndürür.',
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () =>
+                              Navigator.of(dialogContext).pop(false),
+                          child: const Text('Vazgeç'),
+                        ),
+                        FilledButton(
+                          onPressed: () =>
+                              Navigator.of(dialogContext).pop(true),
+                          child: const Text('Sıfırla'),
+                        ),
+                      ],
+                    ),
+                  ) ??
+                  false;
+              if (confirmed) controller.resetAll();
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem<String>(
+                value: 'reset',
+                child: Text('Tümünü Sıfırla'),
+              ),
+            ],
           ),
           IconButton(
             tooltip: 'Taslağı kaydet',
@@ -77,19 +160,54 @@ class EditorPage extends ConsumerWidget {
         child: Column(
           children: [
             Expanded(
-              child: PhotoEffectPreview(
-                photoPath: session.photo.previewPath,
-                imageWidth: session.photo.width,
-                imageHeight: session.photo.height,
-                recipe: editorState.recipe,
-                grainSeed: createStableEffectSeed(session.photo.projectId),
-                lightPositioningEnabled: editorState.isPositioningLight,
-                onLightPositionChanged: (position) {
-                  controller.updateLightLeakPosition(
-                    x: position.dx,
-                    y: position.dy,
-                  );
-                },
+              child: Semantics(
+                label: 'Önce ve sonra karşılaştırması',
+                hint: 'Orijinal fotoğrafı görmek için basılı tutun',
+                child: GestureDetector(
+                  onLongPressStart: (_) {
+                    setState(() => _showOriginal = true);
+                  },
+                  onLongPressEnd: (_) {
+                    setState(() => _showOriginal = false);
+                  },
+                  child: PhotoEffectPreview(
+                    photoPath: session.photo.previewPath,
+                    imageWidth: session.photo.width,
+                    imageHeight: session.photo.height,
+                    recipe: _showOriginal
+                        ? EditRecipe.initial().copyWith(
+                            cropGeometryVersion:
+                                editorState.recipe.cropGeometryVersion,
+                            cropLeft: editorState.recipe.cropLeft,
+                            cropTop: editorState.recipe.cropTop,
+                            cropRight: editorState.recipe.cropRight,
+                            cropBottom: editorState.recipe.cropBottom,
+                            rotationQuarterTurns:
+                                editorState.recipe.rotationQuarterTurns,
+                          )
+                        : editorState.recipe,
+                    grainSeed: createStableEffectSeed(session.photo.projectId),
+                    lightPositioningEnabled:
+                        !_showOriginal && editorState.isPositioningLight,
+                    datePositioningEnabled:
+                        !_showOriginal && editorState.isPositioningDate,
+                    cropPositioningEnabled:
+                        !_showOriginal && editorState.isPositioningCrop,
+                    onLightPositionChanged: (position) {
+                      controller.updateLightLeakPosition(
+                        x: position.dx,
+                        y: position.dy,
+                      );
+                    },
+                    onDatePositionChanged: (position) {
+                      controller.updateDatePosition(
+                        x: position.dx,
+                        y: position.dy,
+                      );
+                    },
+                    onCropRectChanged: controller.updateCropRect,
+                  ),
+                ),
               ),
             ),
             _EditorPanel(
@@ -113,16 +231,20 @@ class EditorPage extends ConsumerWidget {
               onLightLeakOffsetYChanged: controller.updateLightLeakOffsetY,
               onLightPositioningChanged: controller.setLightPositioning,
               onResetLight: controller.resetLightLeak,
-              onUnavailableTool: (toolName) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      '$toolName özelliğini sonraki '
-                      'aşamada ekleyeceğiz.',
-                    ),
-                  ),
-                );
-              },
+              onDateEnabledChanged: controller.setDateEnabled,
+              onUseTodayDate: controller.useTodayDate,
+              onDateTextChanged: controller.updateDateText,
+              onDateStyleSelected: controller.selectDateStyle,
+              onDatePositioningChanged: controller.setDatePositioning,
+              onResetDate: controller.resetDateStamp,
+              onFrameStyleSelected: controller.selectPhotoFrame,
+              onFrameOpacityChanged: controller.updateFrameOpacity,
+              onResetFrame: controller.resetPhotoFrame,
+              onCropRatioSelected: controller.selectCropRatio,
+              onRotateCropLeft: controller.rotateCropLeft,
+              onRotateCropRight: controller.rotateCropRight,
+              onCropPositioningChanged: controller.setCropPositioning,
+              onResetCrop: controller.resetCropAndRotation,
             ),
           ],
         ),
@@ -131,7 +253,7 @@ class EditorPage extends ConsumerWidget {
   }
 }
 
-enum _EditorSection { presets, adjustments, film, light }
+enum _EditorSection { presets, adjustments, film, light, date, frame, crop }
 
 class _EditorPanel extends StatefulWidget {
   const _EditorPanel({
@@ -155,7 +277,20 @@ class _EditorPanel extends StatefulWidget {
     required this.onLightLeakOffsetYChanged,
     required this.onLightPositioningChanged,
     required this.onResetLight,
-    required this.onUnavailableTool,
+    required this.onDateEnabledChanged,
+    required this.onUseTodayDate,
+    required this.onDateTextChanged,
+    required this.onDateStyleSelected,
+    required this.onDatePositioningChanged,
+    required this.onResetDate,
+    required this.onFrameStyleSelected,
+    required this.onFrameOpacityChanged,
+    required this.onResetFrame,
+    required this.onCropRatioSelected,
+    required this.onRotateCropLeft,
+    required this.onRotateCropRight,
+    required this.onCropPositioningChanged,
+    required this.onResetCrop,
   });
 
   final String photoPath;
@@ -163,30 +298,70 @@ class _EditorPanel extends StatefulWidget {
   final EditorState state;
 
   final ValueChanged<double> onBrightnessChanged;
+
   final ValueChanged<double> onContrastChanged;
+
   final ValueChanged<double> onSaturationChanged;
+
   final ValueChanged<double> onWarmthChanged;
+
   final ValueChanged<double> onFadeChanged;
 
   final ValueChanged<double> onGrainChanged;
+
   final ValueChanged<double> onVignetteChanged;
+
   final VoidCallback onResetFilm;
 
   final ValueChanged<VintagePreset> onPresetSelected;
 
   final ValueChanged<LightLeakStyle?> onLightLeakSelected;
+
   final ValueChanged<double> onLightLeakOpacityChanged;
+
   final ValueChanged<double> onLightLeakScaleChanged;
+
   final ValueChanged<double> onLightLeakRotationChanged;
+
   final ValueChanged<double> onLightLeakOffsetXChanged;
+
   final ValueChanged<double> onLightLeakOffsetYChanged;
+
   final ValueChanged<bool> onLightPositioningChanged;
+
   final VoidCallback onResetLight;
 
-  final ValueChanged<String> onUnavailableTool;
+  final ValueChanged<bool> onDateEnabledChanged;
+
+  final VoidCallback onUseTodayDate;
+
+  final ValueChanged<String> onDateTextChanged;
+
+  final ValueChanged<DateStampStyle> onDateStyleSelected;
+
+  final ValueChanged<bool> onDatePositioningChanged;
+
+  final VoidCallback onResetDate;
+
+  final ValueChanged<PhotoFrameStyle?> onFrameStyleSelected;
+
+  final ValueChanged<double> onFrameOpacityChanged;
+
+  final VoidCallback onResetFrame;
+
+  final ValueChanged<String> onCropRatioSelected;
+
+  final VoidCallback onRotateCropLeft;
+  final VoidCallback onRotateCropRight;
+
+  final ValueChanged<bool> onCropPositioningChanged;
+
+  final VoidCallback onResetCrop;
 
   @override
-  State<_EditorPanel> createState() => _EditorPanelState();
+  State<_EditorPanel> createState() {
+    return _EditorPanelState();
+  }
 }
 
 class _EditorPanelState extends State<_EditorPanel> {
@@ -195,6 +370,14 @@ class _EditorPanelState extends State<_EditorPanel> {
   void _selectSection(_EditorSection section) {
     if (section != _EditorSection.light) {
       widget.onLightPositioningChanged(false);
+    }
+
+    if (section != _EditorSection.date) {
+      widget.onDatePositioningChanged(false);
+    }
+
+    if (section != _EditorSection.crop) {
+      widget.onCropPositioningChanged(false);
     }
 
     setState(() {
@@ -237,6 +420,32 @@ class _EditorPanelState extends State<_EditorPanel> {
         onPositioningChanged: widget.onLightPositioningChanged,
         onReset: widget.onResetLight,
       ),
+      _EditorSection.date => DateStampSection(
+        recipe: widget.state.recipe,
+        isPositioning: widget.state.isPositioningDate,
+        onEnabledChanged: widget.onDateEnabledChanged,
+        onUseToday: widget.onUseTodayDate,
+        onTextChanged: widget.onDateTextChanged,
+        onStyleSelected: widget.onDateStyleSelected,
+        onPositioningChanged: widget.onDatePositioningChanged,
+        onReset: widget.onResetDate,
+      ),
+      _EditorSection.frame => FrameSection(
+        photoPath: widget.photoPath,
+        recipe: widget.state.recipe,
+        onStyleSelected: widget.onFrameStyleSelected,
+        onOpacityChanged: widget.onFrameOpacityChanged,
+        onReset: widget.onResetFrame,
+      ),
+      _EditorSection.crop => CropSection(
+        recipe: widget.state.recipe,
+        isPositioning: widget.state.isPositioningCrop,
+        onRatioSelected: widget.onCropRatioSelected,
+        onRotateLeft: widget.onRotateCropLeft,
+        onRotateRight: widget.onRotateCropRight,
+        onPositioningChanged: widget.onCropPositioningChanged,
+        onReset: widget.onResetCrop,
+      ),
     };
 
     return Container(
@@ -246,7 +455,7 @@ class _EditorPanelState extends State<_EditorPanel> {
         borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
       ),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxHeight: 430),
+        constraints: const BoxConstraints(maxHeight: 500),
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
           child: Column(
@@ -300,17 +509,25 @@ class _EditorPanelState extends State<_EditorPanel> {
                     _EditorTool(
                       icon: Icons.calendar_today_outlined,
                       label: 'Tarih',
+                      isActive: _activeSection == _EditorSection.date,
                       onTap: () {
-                        widget.onLightPositioningChanged(false);
-                        widget.onUnavailableTool('Tarih');
+                        _selectSection(_EditorSection.date);
                       },
                     ),
                     _EditorTool(
                       icon: Icons.crop_square_outlined,
                       label: 'Çerçeve',
+                      isActive: _activeSection == _EditorSection.frame,
                       onTap: () {
-                        widget.onLightPositioningChanged(false);
-                        widget.onUnavailableTool('Çerçeve');
+                        _selectSection(_EditorSection.frame);
+                      },
+                    ),
+                    _EditorTool(
+                      icon: Icons.crop_rotate,
+                      label: 'Kırp',
+                      isActive: _activeSection == _EditorSection.crop,
+                      onTap: () {
+                        _selectSection(_EditorSection.crop);
                       },
                     ),
                   ],
@@ -337,9 +554,13 @@ class _AdjustmentsSection extends StatelessWidget {
   final EditRecipe recipe;
 
   final ValueChanged<double> onBrightnessChanged;
+
   final ValueChanged<double> onContrastChanged;
+
   final ValueChanged<double> onSaturationChanged;
+
   final ValueChanged<double> onWarmthChanged;
+
   final ValueChanged<double> onFadeChanged;
 
   @override
@@ -412,7 +633,9 @@ class _FilmSection extends StatelessWidget {
   final EditRecipe recipe;
 
   final ValueChanged<double> onGrainChanged;
+
   final ValueChanged<double> onVignetteChanged;
+
   final VoidCallback onReset;
 
   @override
@@ -470,12 +693,19 @@ class _LightSection extends StatelessWidget {
   final bool isPositioning;
 
   final ValueChanged<LightLeakStyle?> onStyleSelected;
+
   final ValueChanged<double> onOpacityChanged;
+
   final ValueChanged<double> onScaleChanged;
+
   final ValueChanged<double> onRotationChanged;
+
   final ValueChanged<double> onOffsetXChanged;
+
   final ValueChanged<double> onOffsetYChanged;
+
   final ValueChanged<bool> onPositioningChanged;
+
   final VoidCallback onReset;
 
   @override
@@ -519,7 +749,8 @@ class _LightSection extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 18),
             child: Text(
-              'Bir ışık efekti seçerek ayarları aç.',
+              'Bir ışık efekti seçerek '
+              'ayarları aç.',
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyMedium,
             ),
@@ -794,7 +1025,8 @@ class _PresetCard extends StatelessWidget {
                 child: PhotoEffectLayer(
                   recipe: previewRecipe,
                   grainSeed: createStableEffectSeed(
-                    '$projectId:${preset.id ?? 'original'}',
+                    '$projectId:'
+                    '${preset.id ?? 'original'}',
                   ),
                   child: Image.file(
                     File(photoPath),
@@ -906,6 +1138,7 @@ class _AdjustmentSlider extends StatelessWidget {
   final double maximum;
   final int divisions;
   final bool showPlusSign;
+
   final ValueChanged<double> onChanged;
 
   final String Function(double value)? valueFormatter;

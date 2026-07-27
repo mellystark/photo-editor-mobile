@@ -1,0 +1,426 @@
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:image/image.dart' as img;
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+
+import '../../../domain/models/edit_recipe.dart';
+import '../../editor/presentation/widgets/photo_effect_preview.dart';
+import '../domain/export_models.dart';
+
+class ExportException implements Exception {
+  const ExportException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+class ExportService {
+  const ExportService();
+
+  static const MethodChannel _channel = MethodChannel('analog_lab/media');
+
+  Future<ExportResult> renderAndSave({
+    required String originalPath,
+    required String projectId,
+    required EditRecipe recipe,
+    required ExportOptions options,
+    ValueChanged<ExportState>? onStateChanged,
+  }) async {
+    final File source = File(originalPath);
+    if (!await source.exists()) {
+      throw const ExportException(
+        'Kaynak fotoğraf bulunamadı. Taslağı yeniden oluşturmayı deneyin.',
+      );
+    }
+
+    onStateChanged?.call(
+      const ExportState(stage: ExportStage.preparing, progress: 0.08),
+    );
+
+    final Directory temporaryDirectory = await getTemporaryDirectory();
+    final String displayName = createExportFileName(
+      DateTime.now(),
+      options.format,
+    );
+    final String outputPath = p.join(temporaryDirectory.path, displayName);
+
+    try {
+      onStateChanged?.call(
+        const ExportState(stage: ExportStage.rendering, progress: 0.2),
+      );
+      final Map<String, Object> rendered =
+          await compute<Map<String, Object>, Map<String, Object>>(
+            _renderExport,
+            <String, Object>{
+              'sourcePath': source.path,
+              'outputPath': outputPath,
+              'recipe': recipe.toJson(),
+              'projectId': projectId,
+              'format': options.format.name,
+              'maxLongEdge': options.quality.maxLongEdge ?? 0,
+              'jpegQuality': options.quality.jpegQuality,
+            },
+          );
+
+      onStateChanged?.call(
+        const ExportState(stage: ExportStage.saving, progress: 0.86),
+      );
+      final String? galleryUri = await _channel
+          .invokeMethod<String>('saveToGallery', <String, Object>{
+            'path': outputPath,
+            'displayName': displayName,
+            'mimeType': options.format.mimeType,
+          });
+
+      final ExportResult result = ExportResult(
+        filePath: outputPath,
+        displayName: displayName,
+        format: options.format,
+        width: rendered['width']! as int,
+        height: rendered['height']! as int,
+        galleryUri: galleryUri,
+      );
+      onStateChanged?.call(
+        ExportState(stage: ExportStage.completed, progress: 1, result: result),
+      );
+      return result;
+    } on PlatformException catch (error, stackTrace) {
+      debugPrint('Galeriye kaydetme hatası: $error');
+      debugPrintStack(stackTrace: stackTrace);
+      throw ExportException(
+        error.code == 'NO_SPACE'
+            ? 'Cihazda fotoğrafı kaydetmek için yeterli boş alan yok.'
+            : 'Fotoğraf galeriye kaydedilemedi. Depolama alanını kontrol edin.',
+      );
+    } on ExportException {
+      rethrow;
+    } catch (error, stackTrace) {
+      debugPrint('Dışa aktarma hatası: $error');
+      debugPrintStack(stackTrace: stackTrace);
+      throw const ExportException(
+        'Fotoğraf dışa aktarılamadı. Dosyanın bozuk olmadığını ve cihazda '
+        'yeterli boş alan bulunduğunu kontrol edin.',
+      );
+    }
+  }
+
+  Future<void> share(ExportResult result) {
+    return _channel.invokeMethod<void>('share', <String, Object>{
+      'path': result.filePath,
+      'mimeType': result.format.mimeType,
+    });
+  }
+
+  Future<void> openGallery(ExportResult result) {
+    return _channel.invokeMethod<void>('openGallery', <String, Object>{
+      if (result.galleryUri != null) 'uri': result.galleryUri!,
+      'mimeType': result.format.mimeType,
+    });
+  }
+}
+
+Future<Map<String, Object>> _renderExport(Map<String, Object> arguments) async {
+  final Uint8List bytes = await File(
+    arguments['sourcePath']! as String,
+  ).readAsBytes();
+  final img.Image? decodedImage = img.decodeImage(bytes);
+  if (decodedImage == null) {
+    throw const ExportException('Fotoğraf dosyası çözümlenemedi.');
+  }
+
+  img.Image image = img.bakeOrientation(decodedImage);
+  final EditRecipe recipe = EditRecipe.fromJson(
+    Map<String, dynamic>.from(arguments['recipe']! as Map),
+  );
+
+  for (int turn = 0; turn < recipe.rotationQuarterTurns; turn++) {
+    image = img.copyRotate(image, angle: 90);
+  }
+
+  final int left = (recipe.cropLeft * image.width).floor().clamp(
+    0,
+    image.width - 1,
+  );
+  final int top = (recipe.cropTop * image.height).floor().clamp(
+    0,
+    image.height - 1,
+  );
+  final int right = (recipe.cropRight * image.width).ceil().clamp(
+    left + 1,
+    image.width,
+  );
+  final int bottom = (recipe.cropBottom * image.height).ceil().clamp(
+    top + 1,
+    image.height,
+  );
+  image = img.copyCrop(
+    image,
+    x: left,
+    y: top,
+    width: right - left,
+    height: bottom - top,
+  );
+
+  final int maxLongEdge = arguments['maxLongEdge']! as int;
+  if (maxLongEdge > 0 && math.max(image.width, image.height) > maxLongEdge) {
+    image = image.width >= image.height
+        ? img.copyResize(image, width: maxLongEdge)
+        : img.copyResize(image, height: maxLongEdge);
+  }
+
+  _applyColor(image, recipe);
+  _applyLightLeak(image, recipe);
+  _applySunRay(image, recipe);
+  _applyVignette(image, recipe.vignetteAmount);
+  _applyGrain(image, recipe.grainAmount, arguments['projectId']! as String);
+  _applyDustAndScratch(image, recipe, arguments['projectId']! as String);
+  _applyFrame(image, recipe);
+  _applyDate(image, recipe);
+
+  final bool png = arguments['format'] == ExportFormat.png.name;
+  final List<int> encoded = png
+      ? img.encodePng(image)
+      : img.encodeJpg(image, quality: arguments['jpegQuality']! as int);
+  await File(
+    arguments['outputPath']! as String,
+  ).writeAsBytes(encoded, flush: true);
+
+  return <String, Object>{'width': image.width, 'height': image.height};
+}
+
+void _applyColor(img.Image image, EditRecipe recipe) {
+  final double contrast = 1 + recipe.contrast;
+  final double saturation = 1 + recipe.saturation;
+  final double brightness = recipe.brightness * 255;
+  for (final img.Pixel pixel in image) {
+    double r = pixel.r.toDouble();
+    double g = pixel.g.toDouble();
+    double b = pixel.b.toDouble();
+    final double luminance = r * 0.2126 + g * 0.7152 + b * 0.0722;
+    r = luminance + (r - luminance) * saturation;
+    g = luminance + (g - luminance) * saturation;
+    b = luminance + (b - luminance) * saturation;
+    r = (r - 128) * contrast + 128 + brightness + recipe.warmth * 24;
+    g = (g - 128) * contrast + 128 + brightness + recipe.fade * 14;
+    b = (b - 128) * contrast + 128 + brightness - recipe.warmth * 24;
+    final double fade = recipe.fade * 36;
+    pixel
+      ..r = (r * (1 - recipe.fade * 0.14) + fade).clamp(0, 255)
+      ..g = (g * (1 - recipe.fade * 0.10) + fade).clamp(0, 255)
+      ..b = (b * (1 - recipe.fade * 0.06) + fade).clamp(0, 255);
+  }
+}
+
+void _applyLightLeak(img.Image image, EditRecipe recipe) {
+  if (recipe.lightLeakId == null || recipe.lightLeakOpacity <= 0) return;
+  _radialOverlay(
+    image,
+    x: recipe.lightLeakOffsetX,
+    y: recipe.lightLeakOffsetY,
+    radius: 0.7 * recipe.lightLeakScale,
+    opacity: recipe.lightLeakOpacity,
+    red: recipe.lightLeakId == 'magenta_edge' ? 220 : 255,
+    green: recipe.lightLeakId == 'white_flash' ? 245 : 90,
+    blue: recipe.lightLeakId == 'magenta_edge' ? 170 : 20,
+  );
+}
+
+void _applySunRay(img.Image image, EditRecipe recipe) {
+  if (recipe.sunRayId == null || recipe.sunRayOpacity <= 0) return;
+  _radialOverlay(
+    image,
+    x: recipe.sunRayOffsetX,
+    y: recipe.sunRayOffsetY,
+    radius: 0.9 * recipe.sunRayScale,
+    opacity: recipe.sunRayOpacity * 0.65,
+    red: 255,
+    green: 225,
+    blue: 150,
+  );
+}
+
+void _radialOverlay(
+  img.Image image, {
+  required double x,
+  required double y,
+  required double radius,
+  required double opacity,
+  required int red,
+  required int green,
+  required int blue,
+}) {
+  final double scale = math.min(image.width, image.height).toDouble();
+  final double centerX = x * image.width;
+  final double centerY = y * image.height;
+  final double pixelRadius = math.max(1.0, radius * scale);
+  for (final img.Pixel pixel in image) {
+    final double distance = math.sqrt(
+      math.pow(pixel.x - centerX, 2) + math.pow(pixel.y - centerY, 2),
+    );
+    final double amount = (1 - distance / pixelRadius).clamp(0, 1) * opacity;
+    if (amount <= 0) continue;
+    pixel
+      ..r = pixel.r * (1 - amount) + red * amount
+      ..g = pixel.g * (1 - amount) + green * amount
+      ..b = pixel.b * (1 - amount) + blue * amount;
+  }
+}
+
+void _applyVignette(img.Image image, double intensity) {
+  if (intensity <= 0) return;
+  final double cx = image.width / 2;
+  final double cy = image.height / 2;
+  final double maximum = math.sqrt(cx * cx + cy * cy);
+  for (final img.Pixel pixel in image) {
+    final double distance = math.sqrt(
+      math.pow(pixel.x - cx, 2) + math.pow(pixel.y - cy, 2),
+    );
+    final double amount =
+        (math.max(0, distance / maximum - 0.35) / 0.65) * intensity * 0.85;
+    pixel
+      ..r = pixel.r * (1 - amount)
+      ..g = pixel.g * (1 - amount)
+      ..b = pixel.b * (1 - amount);
+  }
+}
+
+void _applyGrain(img.Image image, double intensity, String seedSource) {
+  if (intensity <= 0) return;
+  final math.Random random = math.Random(createStableEffectSeed(seedSource));
+  final double strength = intensity * 34;
+  for (final img.Pixel pixel in image) {
+    final double noise = (random.nextDouble() - 0.5) * strength;
+    pixel
+      ..r = (pixel.r + noise).clamp(0, 255)
+      ..g = (pixel.g + noise).clamp(0, 255)
+      ..b = (pixel.b + noise).clamp(0, 255);
+  }
+}
+
+void _applyDustAndScratch(
+  img.Image image,
+  EditRecipe recipe,
+  String seedSource,
+) {
+  final math.Random random = math.Random(
+    createStableEffectSeed('$seedSource:dust'),
+  );
+  if (recipe.dustId != null && recipe.dustOpacity > 0) {
+    final int count = (image.width * image.height / 18000 * recipe.dustOpacity)
+        .round()
+        .clamp(8, 1600);
+    for (int i = 0; i < count; i++) {
+      final int x = random.nextInt(image.width);
+      final int y = random.nextInt(image.height);
+      final int radius =
+          1 + random.nextInt(math.max(2, image.width ~/ 700 + 1));
+      img.fillCircle(
+        image,
+        x: x,
+        y: y,
+        radius: radius,
+        color: img.ColorRgba8(
+          235,
+          225,
+          205,
+          (180 * recipe.dustOpacity).round(),
+        ),
+      );
+    }
+  }
+  if (recipe.scratchId != null && recipe.scratchOpacity > 0) {
+    final int count = (3 + recipe.scratchOpacity * 18).round();
+    for (int i = 0; i < count; i++) {
+      final int x = random.nextInt(image.width);
+      img.drawLine(
+        image,
+        x1: x,
+        y1: random.nextInt(math.max(1, image.height ~/ 3)),
+        x2: (x + random.nextInt(7) - 3).clamp(0, image.width - 1),
+        y2: image.height - random.nextInt(math.max(1, image.height ~/ 3)),
+        color: img.ColorRgba8(
+          245,
+          235,
+          215,
+          (150 * recipe.scratchOpacity).round(),
+        ),
+        thickness: math.max(1, image.width ~/ 1400),
+      );
+    }
+  }
+}
+
+void _applyFrame(img.Image image, EditRecipe recipe) {
+  if (recipe.frameId == null || recipe.frameOpacity <= 0) return;
+  final int thickness = math.max(
+    2,
+    (math.min(image.width, image.height) * 0.035).round(),
+  );
+  final bool dark =
+      recipe.frameId == 'black_film' || recipe.frameId == 'classic_black';
+  final img.Color color = dark
+      ? img.ColorRgba8(8, 8, 8, (255 * recipe.frameOpacity).round())
+      : img.ColorRgba8(247, 245, 239, (255 * recipe.frameOpacity).round());
+  img.fillRect(
+    image,
+    x1: 0,
+    y1: 0,
+    x2: image.width - 1,
+    y2: thickness,
+    color: color,
+  );
+  img.fillRect(
+    image,
+    x1: 0,
+    y1:
+        image.height -
+        thickness -
+        (recipe.frameId!.contains('polaroid') ? thickness * 3 : 0),
+    x2: image.width - 1,
+    y2: image.height - 1,
+    color: color,
+  );
+  img.fillRect(
+    image,
+    x1: 0,
+    y1: 0,
+    x2: thickness,
+    y2: image.height - 1,
+    color: color,
+  );
+  img.fillRect(
+    image,
+    x1: image.width - thickness,
+    y1: 0,
+    x2: image.width - 1,
+    y2: image.height - 1,
+    color: color,
+  );
+}
+
+void _applyDate(img.Image image, EditRecipe recipe) {
+  final String text = recipe.dateText.trim();
+  if (!recipe.dateEnabled || text.isEmpty) return;
+  final int x = (recipe.datePositionX * image.width).round().clamp(
+    0,
+    image.width - 1,
+  );
+  final int y = (recipe.datePositionY * image.height).round().clamp(
+    0,
+    image.height - 1,
+  );
+  img.drawString(
+    image,
+    text,
+    font: img.arial24,
+    x: x,
+    y: y,
+    color: img.ColorRgb8(255, 140, 33),
+  );
+}

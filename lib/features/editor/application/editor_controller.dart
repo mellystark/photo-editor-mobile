@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show Rect;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -6,8 +7,12 @@ import '../../../data/repositories/project_repository.dart';
 import '../../../domain/models/edit_recipe.dart';
 import '../../../domain/models/editor_session.dart';
 import '../../../domain/models/vintage_preset.dart';
+import '../domain/crop_ratio_option.dart';
+import '../domain/date_stamp_style.dart';
 import '../domain/light_leak_style.dart';
+import '../domain/photo_frame_style.dart';
 import 'editor_state.dart';
+import 'edit_history_state.dart';
 
 final editorControllerProvider =
     NotifierProvider.family<EditorController, EditorState, EditorSession>(
@@ -29,12 +34,42 @@ class EditorController extends Notifier<EditorState> {
       _saveTimer?.cancel();
     });
 
+    EditRecipe recipe = EditRecipe.fromJsonString(session.initialRecipeJson);
+
+    if (recipe.cropGeometryVersion < 1) {
+      final double imageAspectRatio = resolveRotatedImageAspectRatio(
+        imageWidth: session.photo.width,
+        imageHeight: session.photo.height,
+        rotationQuarterTurns: recipe.rotationQuarterTurns,
+      );
+
+      final Rect migratedRect = migrateLegacyCropRect(
+        cropRatio: recipe.cropRatio,
+        imageAspectRatio: imageAspectRatio,
+        cropScale: recipe.cropScale,
+        cropOffsetX: recipe.cropOffsetX,
+        cropOffsetY: recipe.cropOffsetY,
+      );
+
+      recipe = recipe.copyWith(
+        version: 3,
+        cropGeometryVersion: 1,
+        cropLeft: migratedRect.left,
+        cropTop: migratedRect.top,
+        cropRight: migratedRect.right,
+        cropBottom: migratedRect.bottom,
+      );
+    }
+
     return EditorState(
       session: session,
-      recipe: EditRecipe.fromJsonString(session.initialRecipeJson),
+      recipe: recipe,
+      history: EditHistoryState.initial(recipe),
       isSaving: false,
       hasUnsavedChanges: false,
       isPositioningLight: false,
+      isPositioningDate: false,
+      isPositioningCrop: false,
       saveError: null,
       lastSavedAt: null,
     );
@@ -181,7 +216,263 @@ class EditorController extends Notifier<EditorState> {
   void setLightPositioning(bool enabled) {
     final bool canEnable = enabled && state.recipe.lightLeakId != null;
 
-    state = state.copyWith(isPositioningLight: canEnable);
+    state = state.copyWith(
+      isPositioningLight: canEnable,
+      isPositioningDate: canEnable ? false : state.isPositioningDate,
+      isPositioningCrop: canEnable ? false : state.isPositioningCrop,
+    );
+  }
+
+  void resetLightLeak() {
+    state = state.copyWith(isPositioningLight: false);
+
+    _updateRecipe(
+      state.recipe.copyWith(
+        lightLeakId: null,
+        lightLeakOpacity: 0,
+        lightLeakRotation: 0,
+        lightLeakScale: 1,
+        lightLeakOffsetX: 0.5,
+        lightLeakOffsetY: 0.5,
+      ),
+    );
+  }
+
+  void setDateEnabled(bool enabled) {
+    if (!enabled) {
+      state = state.copyWith(isPositioningDate: false);
+
+      _updateRecipe(state.recipe.copyWith(dateEnabled: false));
+
+      return;
+    }
+
+    final String currentText = state.recipe.dateText.trim();
+
+    _updateRecipe(
+      state.recipe.copyWith(
+        dateEnabled: true,
+        dateText: currentText.isEmpty
+            ? formatAnalogDate(DateTime.now())
+            : state.recipe.dateText,
+      ),
+    );
+  }
+
+  void useTodayDate() {
+    _updateRecipe(
+      state.recipe.copyWith(
+        dateEnabled: true,
+        dateText: formatAnalogDate(DateTime.now()),
+      ),
+    );
+  }
+
+  void updateDateText(String value) {
+    final String normalized = normalizeDateStampText(value);
+
+    _updateRecipe(
+      state.recipe.copyWith(dateEnabled: true, dateText: normalized),
+    );
+  }
+
+  void selectDateStyle(DateStampStyle style) {
+    _updateRecipe(
+      state.recipe.copyWith(dateEnabled: true, dateStyleId: style.id),
+    );
+  }
+
+  void updateDatePosition({required double x, required double y}) {
+    _updateRecipe(
+      state.recipe.copyWith(
+        datePositionX: x.clamp(0.0, 1.0).toDouble(),
+        datePositionY: y.clamp(0.0, 1.0).toDouble(),
+      ),
+    );
+  }
+
+  void setDatePositioning(bool enabled) {
+    final bool canEnable =
+        enabled &&
+        state.recipe.dateEnabled &&
+        state.recipe.dateText.trim().isNotEmpty;
+
+    state = state.copyWith(
+      isPositioningDate: canEnable,
+      isPositioningLight: canEnable ? false : state.isPositioningLight,
+      isPositioningCrop: canEnable ? false : state.isPositioningCrop,
+    );
+  }
+
+  void resetDateStamp() {
+    final EditRecipe defaults = EditRecipe.initial();
+
+    state = state.copyWith(isPositioningDate: false);
+
+    _updateRecipe(
+      state.recipe.copyWith(
+        dateEnabled: false,
+        dateText: '',
+        dateStyleId: defaults.dateStyleId,
+        datePositionX: defaults.datePositionX,
+        datePositionY: defaults.datePositionY,
+      ),
+    );
+  }
+
+  void selectPhotoFrame(PhotoFrameStyle? style) {
+    if (style == null) {
+      _updateRecipe(state.recipe.copyWith(frameId: null, frameOpacity: 0));
+
+      return;
+    }
+
+    _updateRecipe(
+      state.recipe.copyWith(
+        frameId: style.id,
+        frameOpacity: style.defaultOpacity,
+      ),
+    );
+  }
+
+  void updateFrameOpacity(double value) {
+    if (state.recipe.frameId == null) {
+      return;
+    }
+
+    _updateRecipe(
+      state.recipe.copyWith(frameOpacity: value.clamp(0.0, 1.0).toDouble()),
+    );
+  }
+
+  void resetPhotoFrame() {
+    _updateRecipe(state.recipe.copyWith(frameId: null, frameOpacity: 0));
+  }
+
+  void selectCropRatio(String ratioId) {
+    final CropRatioOption option = findCropRatioOption(ratioId);
+
+    final Rect currentRect = _currentCropRect();
+
+    final Rect nextRect = option.id == 'free'
+        ? currentRect
+        : createCenteredCropRect(
+            cropRatio: option.id,
+            imageAspectRatio: _currentImageAspectRatio(),
+          );
+
+    _updateRecipe(
+      state.recipe.copyWith(
+        cropRatio: option.id,
+        cropGeometryVersion: 1,
+        cropLeft: nextRect.left,
+        cropTop: nextRect.top,
+        cropRight: nextRect.right,
+        cropBottom: nextRect.bottom,
+        cropScale: 1,
+        cropOffsetX: 0,
+        cropOffsetY: 0,
+      ),
+    );
+  }
+
+  void updateCropRect(Rect rect) {
+    final Rect safeRect = sanitizeNormalizedCropRect(rect);
+
+    _updateRecipe(
+      state.recipe.copyWith(
+        cropGeometryVersion: 1,
+        cropLeft: safeRect.left,
+        cropTop: safeRect.top,
+        cropRight: safeRect.right,
+        cropBottom: safeRect.bottom,
+        cropScale: 1,
+        cropOffsetX: 0,
+        cropOffsetY: 0,
+      ),
+    );
+  }
+
+  void rotateCropLeft() {
+    _rotateCropTo(normalizeQuarterTurns(state.recipe.rotationQuarterTurns - 1));
+  }
+
+  void rotateCropRight() {
+    _rotateCropTo(normalizeQuarterTurns(state.recipe.rotationQuarterTurns + 1));
+  }
+
+  void _rotateCropTo(int quarterTurns) {
+    final int safeTurns = normalizeQuarterTurns(quarterTurns);
+
+    final double imageAspectRatio = _currentImageAspectRatio(
+      rotationQuarterTurns: safeTurns,
+    );
+
+    final Rect nextRect = createCenteredCropRect(
+      cropRatio: state.recipe.cropRatio,
+      imageAspectRatio: imageAspectRatio,
+    );
+
+    _updateRecipe(
+      state.recipe.copyWith(
+        rotationQuarterTurns: safeTurns,
+        cropGeometryVersion: 1,
+        cropLeft: nextRect.left,
+        cropTop: nextRect.top,
+        cropRight: nextRect.right,
+        cropBottom: nextRect.bottom,
+        cropScale: 1,
+        cropOffsetX: 0,
+        cropOffsetY: 0,
+      ),
+    );
+  }
+
+  void setCropPositioning(bool enabled) {
+    state = state.copyWith(
+      isPositioningCrop: enabled,
+      isPositioningLight: enabled ? false : state.isPositioningLight,
+      isPositioningDate: enabled ? false : state.isPositioningDate,
+    );
+  }
+
+  void resetCropAndRotation() {
+    state = state.copyWith(isPositioningCrop: false);
+
+    _updateRecipe(
+      state.recipe.copyWith(
+        cropRatio: 'original',
+        cropGeometryVersion: 1,
+        cropLeft: 0,
+        cropTop: 0,
+        cropRight: 1,
+        cropBottom: 1,
+        cropScale: 1,
+        cropOffsetX: 0,
+        cropOffsetY: 0,
+        rotationQuarterTurns: 0,
+      ),
+    );
+  }
+
+  Rect _currentCropRect() {
+    return sanitizeNormalizedCropRect(
+      Rect.fromLTRB(
+        state.recipe.cropLeft,
+        state.recipe.cropTop,
+        state.recipe.cropRight,
+        state.recipe.cropBottom,
+      ),
+    );
+  }
+
+  double _currentImageAspectRatio({int? rotationQuarterTurns}) {
+    return resolveRotatedImageAspectRatio(
+      imageWidth: session.photo.width,
+      imageHeight: session.photo.height,
+      rotationQuarterTurns:
+          rotationQuarterTurns ?? state.recipe.rotationQuarterTurns,
+    );
   }
 
   void resetColorAdjustments() {
@@ -203,29 +494,45 @@ class EditorController extends Notifier<EditorState> {
     );
   }
 
-  void resetLightLeak() {
-    state = state.copyWith(isPositioningLight: false);
-
-    _updateRecipe(
-      state.recipe.copyWith(
-        lightLeakId: null,
-        lightLeakOpacity: 0,
-        lightLeakRotation: 0,
-        lightLeakScale: 1,
-        lightLeakOffsetX: 0.5,
-        lightLeakOffsetY: 0.5,
-      ),
-    );
-  }
-
   void _updateRecipe(EditRecipe recipe) {
+    final EditHistoryState history = state.history.commit(recipe);
     state = state.copyWith(
-      recipe: recipe,
+      recipe: history.current,
+      history: history,
       hasUnsavedChanges: true,
       isSaving: false,
       saveError: null,
     );
 
+    _scheduleSave();
+  }
+
+  void undo() {
+    final EditHistoryState history = state.history.undo();
+    if (identical(history, state.history)) return;
+    _restoreHistory(history);
+  }
+
+  void redo() {
+    final EditHistoryState history = state.history.redo();
+    if (identical(history, state.history)) return;
+    _restoreHistory(history);
+  }
+
+  void resetAll() {
+    _updateRecipe(EditRecipe.initial());
+  }
+
+  void _restoreHistory(EditHistoryState history) {
+    state = state.copyWith(
+      recipe: history.current,
+      history: history,
+      hasUnsavedChanges: true,
+      isPositioningLight: false,
+      isPositioningDate: false,
+      isPositioningCrop: false,
+      saveError: null,
+    );
     _scheduleSave();
   }
 
@@ -245,6 +552,7 @@ class EditorController extends Notifier<EditorState> {
     }
 
     final String recipeJson = state.recipe.toJsonString();
+
     final String projectId = state.session.photo.projectId;
 
     state = state.copyWith(isSaving: true, saveError: null);
