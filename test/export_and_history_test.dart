@@ -48,6 +48,32 @@ void main() {
         'AnalogLab_20260727_184209.png',
       );
     });
+
+    test('108 MP standart plan hedef decode boyutunu sınırlar', () {
+      final ExportMemoryPlan plan = ExportMemoryPlan.calculate(
+        sourceWidth: 12000,
+        sourceHeight: 9000,
+        cropWidth: 1,
+        cropHeight: 1,
+        quality: ExportQuality.standard,
+      );
+      expect(plan.outputWidth, 2048);
+      expect(plan.outputHeight, 1536);
+      expect(plan.tileCount, greaterThan(1));
+    });
+
+    test('düşük bellek bütçesi küçük tile seçer', () {
+      final ExportMemoryPlan plan = ExportMemoryPlan.calculate(
+        sourceWidth: 8000,
+        sourceHeight: 6000,
+        cropWidth: .5,
+        cropHeight: .5,
+        quality: ExportQuality.original,
+        memoryBudgetBytes: 96 * 1024 * 1024,
+      );
+      expect(plan.tileSize, 512);
+      expect(plan.estimatedWorkingBytes, lessThan(16 * 1024 * 1024));
+    });
   });
 
   group('Edit history', () {

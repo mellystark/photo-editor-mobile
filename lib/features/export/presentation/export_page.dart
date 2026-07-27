@@ -23,6 +23,7 @@ class _ExportPageState extends ConsumerState<ExportPage> {
   ExportQuality _quality = ExportQuality.high;
   ExportFormat _format = ExportFormat.jpeg;
   ExportState _state = const ExportState();
+  ExportCancellationToken? _cancellationToken;
 
   bool get _isBusy =>
       _state.stage != ExportStage.idle &&
@@ -34,6 +35,7 @@ class _ExportPageState extends ConsumerState<ExportPage> {
       _state = const ExportState(stage: ExportStage.preparing);
     });
     try {
+      _cancellationToken = ExportCancellationToken();
       final ExportResult result = await _service.renderAndSave(
         originalPath: widget.session.photo.originalPath,
         projectId: widget.session.photo.projectId,
@@ -42,6 +44,7 @@ class _ExportPageState extends ConsumerState<ExportPage> {
         onStateChanged: (state) {
           if (mounted) setState(() => _state = state);
         },
+        cancellationToken: _cancellationToken,
       );
       await ref
           .read(projectRepositoryProvider)
@@ -138,6 +141,19 @@ class _ExportPageState extends ConsumerState<ExportPage> {
                 _state.stage == ExportStage.failed ? 'Tekrar Dene' : 'Kaydet',
               ),
             ),
+            if (_isBusy)
+              TextButton(
+                onPressed: () {
+                  _cancellationToken?.cancel();
+                  setState(() {
+                    _state = const ExportState(
+                      stage: ExportStage.failed,
+                      errorMessage: 'Dışa aktarma iptal ediliyor…',
+                    );
+                  });
+                },
+                child: const Text('İptal'),
+              ),
           ],
         ),
       ),

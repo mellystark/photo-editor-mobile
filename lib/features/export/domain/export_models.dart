@@ -77,6 +77,62 @@ class ExportState {
   final String? errorMessage;
 }
 
+class ExportMemoryPlan {
+  const ExportMemoryPlan({
+    required this.sourceWidth,
+    required this.sourceHeight,
+    required this.outputWidth,
+    required this.outputHeight,
+    required this.tileSize,
+    required this.estimatedWorkingBytes,
+  });
+
+  final int sourceWidth;
+  final int sourceHeight;
+  final int outputWidth;
+  final int outputHeight;
+  final int tileSize;
+  final int estimatedWorkingBytes;
+
+  int get tileCount =>
+      (outputWidth / tileSize).ceil() * (outputHeight / tileSize).ceil();
+
+  factory ExportMemoryPlan.calculate({
+    required int sourceWidth,
+    required int sourceHeight,
+    required double cropWidth,
+    required double cropHeight,
+    required ExportQuality quality,
+    int memoryBudgetBytes = 192 * 1024 * 1024,
+  }) {
+    int width = (sourceWidth * cropWidth.clamp(0.02, 1)).round();
+    int height = (sourceHeight * cropHeight.clamp(0.02, 1)).round();
+    final int? edge = quality.maxLongEdge;
+    if (edge != null) {
+      final double scale = edge / (width > height ? width : height);
+      if (scale < 1) {
+        width = (width * scale).round();
+        height = (height * scale).round();
+      }
+    }
+    final int tileSize = memoryBudgetBytes < 128 * 1024 * 1024 ? 512 : 1024;
+    return ExportMemoryPlan(
+      sourceWidth: sourceWidth,
+      sourceHeight: sourceHeight,
+      outputWidth: width.clamp(1, sourceWidth),
+      outputHeight: height.clamp(1, sourceHeight),
+      tileSize: tileSize,
+      estimatedWorkingBytes: tileSize * tileSize * 12,
+    );
+  }
+}
+
+class ExportCancellationToken {
+  bool _cancelled = false;
+  bool get isCancelled => _cancelled;
+  void cancel() => _cancelled = true;
+}
+
 String createExportFileName(DateTime date, ExportFormat format) {
   String two(int value) => value.toString().padLeft(2, '0');
 

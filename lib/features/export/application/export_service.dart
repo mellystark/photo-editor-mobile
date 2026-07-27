@@ -31,6 +31,7 @@ class ExportService {
     required EditRecipe recipe,
     required ExportOptions options,
     ValueChanged<ExportState>? onStateChanged,
+    ExportCancellationToken? cancellationToken,
   }) async {
     final File source = File(originalPath);
     if (!await source.exists()) {
@@ -49,8 +50,20 @@ class ExportService {
       options.format,
     );
     final String outputPath = p.join(temporaryDirectory.path, displayName);
+    final String temporaryPath = '$outputPath.tmp';
 
     try {
+      await _deleteIfExists(temporaryPath);
+      _throwIfCancelled(cancellationToken);
+      final int availableBytes =
+          await _channel.invokeMethod<int>('availableBytes') ?? 0;
+      final int sourceBytes = await source.length();
+      if (availableBytes > 0 &&
+          availableBytes < sourceBytes * 2 + 64 * 1024 * 1024) {
+        throw const ExportException(
+          'Cihazda dışa aktarma için yeterli boş alan yok.',
+        );
+      }
       onStateChanged?.call(
         const ExportState(stage: ExportStage.rendering, progress: 0.2),
       );
@@ -59,7 +72,7 @@ class ExportService {
             _renderExport,
             <String, Object>{
               'sourcePath': source.path,
-              'outputPath': outputPath,
+              'outputPath': temporaryPath,
               'recipe': recipe.toJson(),
               'projectId': projectId,
               'format': options.format.name,
@@ -67,6 +80,8 @@ class ExportService {
               'jpegQuality': options.quality.jpegQuality,
             },
           );
+      _throwIfCancelled(cancellationToken);
+      await File(temporaryPath).rename(outputPath);
 
       onStateChanged?.call(
         const ExportState(stage: ExportStage.saving, progress: 0.86),
@@ -77,6 +92,7 @@ class ExportService {
             'displayName': displayName,
             'mimeType': options.format.mimeType,
           });
+      _throwIfCancelled(cancellationToken);
 
       final ExportResult result = ExportResult(
         filePath: outputPath,
@@ -91,6 +107,7 @@ class ExportService {
       );
       return result;
     } on PlatformException catch (error, stackTrace) {
+      await _deleteIfExists(temporaryPath);
       debugPrint('Galeriye kaydetme hatası: $error');
       debugPrintStack(stackTrace: stackTrace);
       throw ExportException(
@@ -99,8 +116,10 @@ class ExportService {
             : 'Fotoğraf galeriye kaydedilemedi. Depolama alanını kontrol edin.',
       );
     } on ExportException {
+      await _deleteIfExists(temporaryPath);
       rethrow;
     } catch (error, stackTrace) {
+      await _deleteIfExists(temporaryPath);
       debugPrint('Dışa aktarma hatası: $error');
       debugPrintStack(stackTrace: stackTrace);
       throw const ExportException(
@@ -122,6 +141,19 @@ class ExportService {
       if (result.galleryUri != null) 'uri': result.galleryUri!,
       'mimeType': result.format.mimeType,
     });
+  }
+}
+
+Future<void> _deleteIfExists(String path) async {
+  final File file = File(path);
+  if (await file.exists()) {
+    await file.delete();
+  }
+}
+
+void _throwIfCancelled(ExportCancellationToken? token) {
+  if (token?.isCancelled ?? false) {
+    throw const ExportException('Dışa aktarma iptal edildi.');
   }
 }
 
