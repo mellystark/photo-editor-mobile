@@ -1,25 +1,31 @@
+import 'dart:ui';
+
 import 'package:analog_lab/domain/models/edit_recipe.dart';
 import 'package:analog_lab/features/editor/application/edit_history_state.dart';
+import 'package:analog_lab/features/editor/domain/effect_render_spec.dart';
 import 'package:analog_lab/features/export/domain/export_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('Export domain', () {
     test('katman sırası sabittir ve tarih çerçeveden sonradır', () {
-      expect(exportLayerOrder, <String>[
-        'geometry',
-        'color',
-        'lightLeak',
-        'sunRay',
-        'vignette',
-        'grain',
-        'dustScratch',
-        'frame',
-        'dateTime',
+      expect(renderLayerOrder, <RenderLayer>[
+        RenderLayer.orientedSource,
+        RenderLayer.rotation,
+        RenderLayer.crop,
+        RenderLayer.color,
+        RenderLayer.sunRay,
+        RenderLayer.lightLeak,
+        RenderLayer.vignette,
+        RenderLayer.grain,
+        RenderLayer.dust,
+        RenderLayer.scratch,
+        RenderLayer.frame,
+        RenderLayer.dateStamp,
       ]);
       expect(
-        exportLayerOrder.indexOf('dateTime'),
-        greaterThan(exportLayerOrder.indexOf('frame')),
+        renderLayerOrder.indexOf(RenderLayer.dateStamp),
+        greaterThan(renderLayerOrder.indexOf(RenderLayer.frame)),
       );
     });
 
@@ -77,6 +83,46 @@ void main() {
         );
       }
       expect(history.undoStack, hasLength(EditHistoryState.maximumEntries));
+    });
+
+    test('100 ara slider değeri tek transaction kaydı üretir', () {
+      final EditRecipe initial = EditRecipe.initial();
+      EditHistoryState history = EditHistoryState.initial(initial);
+      for (int index = 0; index < 100; index++) {
+        history = history.replaceCurrent(
+          initial.copyWith(brightness: (index + 1) / 100),
+        );
+      }
+      final EditRecipe finalValue = history.current;
+      history = history.replaceCurrent(initial).commit(finalValue);
+      expect(history.undoStack, hasLength(1));
+      expect(history.current.brightness, 1);
+    });
+  });
+
+  group('Effect render spec', () {
+    test('normalize konum çözünürlükten bağımsız ölçeklenir', () {
+      final EffectRenderSpec spec = EffectRenderSpec(
+        recipe: EditRecipe.initial(),
+        projectId: 'project',
+      );
+      expect(
+        spec.pixelPosition(0.25, 0.75, const Size(400, 200)),
+        const Offset(100, 150),
+      );
+      expect(
+        spec.pixelPosition(0.25, 0.75, const Size(4000, 2000)),
+        const Offset(1000, 1500),
+      );
+    });
+
+    test('effect seed aynı girdide deterministiktir', () {
+      final EffectRenderSpec spec = EffectRenderSpec(
+        recipe: EditRecipe.initial(),
+        projectId: 'project',
+      );
+      expect(spec.effectSeed('dust', 2), spec.effectSeed('dust', 2));
+      expect(spec.effectSeed('dust', 2), isNot(spec.effectSeed('dust', 3)));
     });
   });
 }

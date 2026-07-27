@@ -8,7 +8,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../../../domain/models/edit_recipe.dart';
-import '../../editor/presentation/widgets/photo_effect_preview.dart';
+import '../../editor/domain/effect_render_spec.dart';
 import '../domain/export_models.dart';
 
 class ExportException implements Exception {
@@ -175,8 +175,8 @@ Future<Map<String, Object>> _renderExport(Map<String, Object> arguments) async {
   }
 
   _applyColor(image, recipe);
-  _applyLightLeak(image, recipe);
   _applySunRay(image, recipe);
+  _applyLightLeak(image, recipe);
   _applyVignette(image, recipe.vignetteAmount);
   _applyGrain(image, recipe.grainAmount, arguments['projectId']! as String);
   _applyDustAndScratch(image, recipe, arguments['projectId']! as String);
@@ -292,7 +292,9 @@ void _applyVignette(img.Image image, double intensity) {
 
 void _applyGrain(img.Image image, double intensity, String seedSource) {
   if (intensity <= 0) return;
-  final math.Random random = math.Random(createStableEffectSeed(seedSource));
+  final math.Random random = math.Random(
+    stableEffectSeed('$seedSource:grain:0'),
+  );
   final double strength = intensity * 34;
   for (final img.Pixel pixel in image) {
     final double noise = (random.nextDouble() - 0.5) * strength;
@@ -309,7 +311,7 @@ void _applyDustAndScratch(
   String seedSource,
 ) {
   final math.Random random = math.Random(
-    createStableEffectSeed('$seedSource:dust'),
+    stableEffectSeed('$seedSource:dust:0'),
   );
   if (recipe.dustId != null && recipe.dustOpacity > 0) {
     final int count = (image.width * image.height / 18000 * recipe.dustOpacity)

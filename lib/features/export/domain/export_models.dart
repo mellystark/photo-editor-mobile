@@ -77,18 +77,6 @@ class ExportState {
   final String? errorMessage;
 }
 
-const List<String> exportLayerOrder = <String>[
-  'geometry',
-  'color',
-  'lightLeak',
-  'sunRay',
-  'vignette',
-  'grain',
-  'dustScratch',
-  'frame',
-  'dateTime',
-];
-
 String createExportFileName(DateTime date, ExportFormat format) {
   String two(int value) => value.toString().padLeft(2, '0');
 

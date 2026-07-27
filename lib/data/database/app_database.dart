@@ -41,11 +41,32 @@ class Projects extends Table {
 
   DateTimeColumn get lastOpenedAt => dateTime()();
 
+  TextColumn get lastExportPath => text().nullable()();
+  DateTimeColumn get lastExportedAt => dateTime().nullable()();
+  TextColumn get lastExportFormat => text().nullable()();
+  IntColumn get lastExportWidth => integer().nullable()();
+  IntColumn get lastExportHeight => integer().nullable()();
+
   @override
   Set<Column<Object>> get primaryKey => {id};
 }
 
-@DriftDatabase(tables: [Projects])
+class Presets extends Table {
+  TextColumn get id => text()();
+  TextColumn get name => text()();
+  TextColumn get recipeJson => text()();
+  TextColumn get thumbnailPath => text().nullable()();
+  BoolColumn get isFavorite => boolean().withDefault(const Constant(false))();
+  BoolColumn get isBuiltIn => boolean().withDefault(const Constant(false))();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+  IntColumn get sortOrder => integer().withDefault(const Constant(0))();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+@DriftDatabase(tables: [Projects, Presets])
 final class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
@@ -53,7 +74,22 @@ final class AppDatabase extends _$AppDatabase {
   AppDatabase.defaults() : super(driftDatabase(name: 'analog_lab'));
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+    onCreate: (Migrator migrator) => migrator.createAll(),
+    onUpgrade: (Migrator migrator, int from, int to) async {
+      if (from < 2) {
+        await migrator.addColumn(projects, projects.lastExportPath);
+        await migrator.addColumn(projects, projects.lastExportedAt);
+        await migrator.addColumn(projects, projects.lastExportFormat);
+        await migrator.addColumn(projects, projects.lastExportWidth);
+        await migrator.addColumn(projects, projects.lastExportHeight);
+        await migrator.createTable(presets);
+      }
+    },
+  );
 
   /// Yeni proje ekler.
   ///
@@ -122,5 +158,57 @@ final class AppDatabase extends _$AppDatabase {
         updatedAt: Value(updatedAt),
       ),
     );
+  }
+
+  Future<int> renameProject(
+    String projectId,
+    String title,
+    DateTime updatedAt,
+  ) {
+    return (update(
+      projects,
+    )..where((table) => table.id.equals(projectId))).write(
+      ProjectsCompanion(title: Value(title), updatedAt: Value(updatedAt)),
+    );
+  }
+
+  Future<int> updateLastExport({
+    required String projectId,
+    required String path,
+    required String format,
+    required int width,
+    required int height,
+    required DateTime exportedAt,
+  }) {
+    return (update(
+      projects,
+    )..where((table) => table.id.equals(projectId))).write(
+      ProjectsCompanion(
+        lastExportPath: Value(path),
+        lastExportedAt: Value(exportedAt),
+        lastExportFormat: Value(format),
+        lastExportWidth: Value(width),
+        lastExportHeight: Value(height),
+        updatedAt: Value(exportedAt),
+      ),
+    );
+  }
+
+  Stream<List<Preset>> watchPresets() {
+    return (select(presets)..orderBy([
+          (table) => OrderingTerm.desc(table.isFavorite),
+          (table) => OrderingTerm.asc(table.sortOrder),
+        ]))
+        .watch();
+  }
+
+  Future<void> upsertPreset(PresetsCompanion preset) {
+    return into(presets).insertOnConflictUpdate(preset);
+  }
+
+  Future<int> deleteCustomPreset(String id) {
+    return (delete(
+      presets,
+    )..where((table) => table.id.equals(id) & table.isBuiltIn.not())).go();
   }
 }

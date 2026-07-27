@@ -9,6 +9,7 @@ import '../../domain/crop_ratio_option.dart';
 import '../../domain/date_stamp_style.dart';
 import '../../domain/light_leak_style.dart';
 import '../../domain/photo_frame_style.dart';
+import '../../domain/effect_render_spec.dart';
 
 class PhotoEffectPreview extends StatelessWidget {
   const PhotoEffectPreview({
@@ -1556,15 +1557,7 @@ class _GrainPainter extends CustomPainter {
 }
 
 int createStableEffectSeed(String value) {
-  int hash = 0x811c9dc5;
-
-  for (final int codeUnit in value.codeUnits) {
-    hash ^= codeUnit;
-
-    hash = (hash * 0x01000193) & 0x7fffffff;
-  }
-
-  return hash;
+  return stableEffectSeed(value);
 }
 
 Widget _applyColorFilters({required Widget child, required EditRecipe recipe}) {

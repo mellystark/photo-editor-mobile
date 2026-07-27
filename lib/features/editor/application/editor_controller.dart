@@ -27,6 +27,7 @@ class EditorController extends Notifier<EditorState> {
   static const Duration _saveDebounce = Duration(milliseconds: 700);
 
   Timer? _saveTimer;
+  EditRecipe? _transactionStart;
 
   @override
   EditorState build() {
@@ -495,7 +496,9 @@ class EditorController extends Notifier<EditorState> {
   }
 
   void _updateRecipe(EditRecipe recipe) {
-    final EditHistoryState history = state.history.commit(recipe);
+    final EditHistoryState history = _transactionStart == null
+        ? state.history.commit(recipe)
+        : state.history.replaceCurrent(recipe);
     state = state.copyWith(
       recipe: history.current,
       history: history,
@@ -505,6 +508,32 @@ class EditorController extends Notifier<EditorState> {
     );
 
     _scheduleSave();
+  }
+
+  void beginEditTransaction() {
+    _transactionStart ??= state.recipe;
+  }
+
+  void commitEditTransaction() {
+    final EditRecipe? start = _transactionStart;
+    if (start == null) return;
+    final EditRecipe current = state.recipe;
+    _transactionStart = null;
+    final EditHistoryState history = state.history
+        .replaceCurrent(start)
+        .commit(current);
+    state = state.copyWith(recipe: history.current, history: history);
+    _scheduleSave();
+  }
+
+  void cancelEditTransaction() {
+    final EditRecipe? start = _transactionStart;
+    if (start == null) return;
+    _transactionStart = null;
+    state = state.copyWith(
+      recipe: start,
+      history: state.history.replaceCurrent(start),
+    );
   }
 
   void undo() {

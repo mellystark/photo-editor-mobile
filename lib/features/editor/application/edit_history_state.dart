@@ -37,6 +37,14 @@ class EditHistoryState {
     );
   }
 
+  EditHistoryState replaceCurrent(EditRecipe next) {
+    return EditHistoryState(
+      undoStack: undoStack,
+      current: next,
+      redoStack: redoStack,
+    );
+  }
+
   EditHistoryState undo() {
     if (!canUndo) return this;
     return EditHistoryState(

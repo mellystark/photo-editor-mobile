@@ -65,6 +65,20 @@ class _HomePageState extends ConsumerState<HomePage> {
   }
 
   Future<void> _pickPhotoFromGallery() async {
+    await _importPhoto(
+      () => ref.read(photoImportServiceProvider).pickFromGallery(),
+    );
+  }
+
+  Future<void> _takePhoto() async {
+    await _importPhoto(
+      () => ref.read(photoImportServiceProvider).pickFromCamera(),
+    );
+  }
+
+  Future<void> _importPhoto(
+    Future<ImportedPhoto?> Function() selectPhoto,
+  ) async {
     if (_isImporting) {
       return;
     }
@@ -74,9 +88,7 @@ class _HomePageState extends ConsumerState<HomePage> {
     });
 
     try {
-      final ImportedPhoto? photo = await ref
-          .read(photoImportServiceProvider)
-          .pickFromGallery();
+      final ImportedPhoto? photo = await selectPhoto();
 
       if (!mounted || photo == null) {
         return;
@@ -174,13 +186,7 @@ class _HomePageState extends ConsumerState<HomePage> {
               icon: Icons.camera_alt_outlined,
               title: 'Kamerayla çek',
               description: 'Yeni bir fotoğraf çekip doğrudan düzenle.',
-              onTap: _isImporting
-                  ? null
-                  : () {
-                      _showMessage(
-                        'Kamera özelliğini sonraki aşamada ekleyeceğiz.',
-                      );
-                    },
+              onTap: _isImporting ? null : _takePhoto,
             ),
             const SizedBox(height: 28),
 

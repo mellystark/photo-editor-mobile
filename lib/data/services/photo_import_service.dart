@@ -37,6 +37,19 @@ class PhotoImportService {
     return _persistPhoto(selectedFile);
   }
 
+  /// Sistem kamera uygulamasını açar ve çekilen fotoğrafı aynı güvenli import
+  /// hattından geçirir.
+  Future<ImportedPhoto?> pickFromCamera() async {
+    final XFile? capturedFile = await _picker.pickImage(
+      source: ImageSource.camera,
+      requestFullMetadata: false,
+    );
+    if (capturedFile == null) {
+      return null;
+    }
+    return _persistPhoto(capturedFile);
+  }
+
   /// Android, fotoğraf seçimi sırasında uygulamayı kapatmışsa
   /// kaybolan seçimi kurtarmaya çalışır.
   Future<ImportedPhoto?> recoverLostPhoto() async {
