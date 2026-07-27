@@ -1,22 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/models/edit_recipe.dart';
 import '../../../domain/models/editor_session.dart';
 import '../application/export_service.dart';
 import '../domain/export_models.dart';
+import '../../../data/repositories/project_repository.dart';
 
-class ExportPage extends StatefulWidget {
+class ExportPage extends ConsumerStatefulWidget {
   const ExportPage({required this.session, required this.recipe, super.key});
 
   final EditorSession session;
   final EditRecipe recipe;
 
   @override
-  State<ExportPage> createState() => _ExportPageState();
+  ConsumerState<ExportPage> createState() => _ExportPageState();
 }
 
-class _ExportPageState extends State<ExportPage> {
+class _ExportPageState extends ConsumerState<ExportPage> {
   final ExportService _service = const ExportService();
   ExportQuality _quality = ExportQuality.high;
   ExportFormat _format = ExportFormat.jpeg;
@@ -41,6 +43,15 @@ class _ExportPageState extends State<ExportPage> {
           if (mounted) setState(() => _state = state);
         },
       );
+      await ref
+          .read(projectRepositoryProvider)
+          .recordExport(
+            projectId: widget.session.photo.projectId,
+            path: result.galleryUri ?? result.filePath,
+            format: result.format.label,
+            width: result.width,
+            height: result.height,
+          );
       if (!mounted) return;
       await Navigator.of(context).pushReplacement(
         MaterialPageRoute<void>(

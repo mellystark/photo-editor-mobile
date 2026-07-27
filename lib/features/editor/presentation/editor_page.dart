@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../domain/models/edit_recipe.dart';
 import '../../../domain/models/editor_session.dart';
 import '../../../domain/models/vintage_preset.dart';
+import '../../../data/repositories/preset_repository.dart';
 import '../application/editor_controller.dart';
 import '../application/editor_state.dart';
 import '../domain/date_stamp_style.dart';
@@ -89,6 +90,44 @@ class _EditorPageState extends ConsumerState<EditorPage> {
           PopupMenuButton<String>(
             tooltip: 'Daha fazla',
             onSelected: (value) async {
+              if (value == 'preset') {
+                final TextEditingController input = TextEditingController();
+                final String? name = await showDialog<String>(
+                  context: context,
+                  builder: (dialogContext) => AlertDialog(
+                    title: const Text('Preset olarak kaydet'),
+                    content: TextField(
+                      controller: input,
+                      autofocus: true,
+                      maxLength: 50,
+                      decoration: const InputDecoration(
+                        labelText: 'Preset adı',
+                      ),
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(dialogContext),
+                        child: const Text('Vazgeç'),
+                      ),
+                      FilledButton(
+                        onPressed: () {
+                          if (input.text.trim().isNotEmpty) {
+                            Navigator.pop(dialogContext, input.text);
+                          }
+                        },
+                        child: const Text('Kaydet'),
+                      ),
+                    ],
+                  ),
+                );
+                input.dispose();
+                if (name != null) {
+                  await ref
+                      .read(presetRepositoryProvider)
+                      .create(name: name, source: editorState.recipe);
+                }
+                return;
+              }
               if (value != 'reset') return;
               final bool confirmed =
                   await showDialog<bool>(
@@ -116,6 +155,10 @@ class _EditorPageState extends ConsumerState<EditorPage> {
               if (confirmed) controller.resetAll();
             },
             itemBuilder: (_) => const [
+              PopupMenuItem<String>(
+                value: 'preset',
+                child: Text('Preset olarak kaydet'),
+              ),
               PopupMenuItem<String>(
                 value: 'reset',
                 child: Text('Tümünü Sıfırla'),

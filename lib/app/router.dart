@@ -5,6 +5,7 @@ import '../domain/models/editor_session.dart';
 import '../features/editor/presentation/editor_page.dart';
 import '../features/home/presentation/home_page.dart';
 import '../features/projects/presentation/projects_page.dart';
+import '../features/presets/presentation/presets_page.dart';
 import '../features/onboarding/presentation/onboarding_page.dart';
 import '../features/settings/application/settings_store.dart';
 import '../features/settings/presentation/privacy_page.dart';
@@ -42,6 +43,11 @@ final GoRouter appRouter = GoRouter(
       builder: (context, state) {
         return const ProjectsPage();
       },
+    ),
+    GoRoute(
+      path: '/presets',
+      name: 'presets',
+      builder: (context, state) => const PresetsPage(),
     ),
     GoRoute(
       path: '/editor',

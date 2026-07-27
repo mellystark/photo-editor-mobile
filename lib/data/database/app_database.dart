@@ -106,6 +106,8 @@ final class AppDatabase extends _$AppDatabase {
     return query.watch();
   }
 
+  Future<List<Project>> getAllProjects() => select(projects).get();
+
   /// Toplam taslak sayısını reaktif olarak döndürür.
   Stream<int> watchProjectCount() {
     final countExpression = projects.id.count();
@@ -204,6 +206,23 @@ final class AppDatabase extends _$AppDatabase {
 
   Future<void> upsertPreset(PresetsCompanion preset) {
     return into(presets).insertOnConflictUpdate(preset);
+  }
+
+  Future<int> renamePreset(String id, String name, DateTime updatedAt) {
+    return (update(
+      presets,
+    )..where((table) => table.id.equals(id) & table.isBuiltIn.not())).write(
+      PresetsCompanion(name: Value(name), updatedAt: Value(updatedAt)),
+    );
+  }
+
+  Future<int> setPresetFavorite(String id, bool favorite, DateTime updatedAt) {
+    return (update(presets)..where((table) => table.id.equals(id))).write(
+      PresetsCompanion(
+        isFavorite: Value(favorite),
+        updatedAt: Value(updatedAt),
+      ),
+    );
   }
 
   Future<int> deleteCustomPreset(String id) {

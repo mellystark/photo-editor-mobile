@@ -231,10 +231,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                     title: 'Presetler',
                     value: '0',
                     onTap: () {
-                      _showMessage(
-                        'Presetler ekranını efekt motorundan '
-                        'sonra ekleyeceğiz.',
-                      );
+                      context.pushNamed('presets');
                     },
                   ),
                 ),
