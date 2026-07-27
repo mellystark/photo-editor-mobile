@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:analog_lab/domain/models/edit_recipe.dart';
 import 'package:analog_lab/features/editor/application/edit_history_state.dart';
 import 'package:analog_lab/features/editor/domain/effect_render_spec.dart';
+import 'package:analog_lab/features/editor/domain/procedural_effect_style.dart';
 import 'package:analog_lab/features/export/domain/export_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -123,6 +124,27 @@ void main() {
       );
       expect(spec.effectSeed('dust', 2), spec.effectSeed('dust', 2));
       expect(spec.effectSeed('dust', 2), isNot(spec.effectSeed('dust', 3)));
+    });
+  });
+
+  group('Procedural effect catalogs', () {
+    test('her efekt en az altı benzersiz stil içerir', () {
+      for (final styles in [dustStyles, scratchStyles, sunRayStyles]) {
+        expect(styles.length, greaterThanOrEqualTo(6));
+        expect(
+          styles.map((style) => style.id).toSet(),
+          hasLength(styles.length),
+        );
+      }
+    });
+
+    test('stil varsayılanları güvenli aralıktadır', () {
+      for (final style in [...dustStyles, ...scratchStyles, ...sunRayStyles]) {
+        expect(style.defaultOpacity, inInclusiveRange(0, 1));
+        expect(style.defaultScale, inInclusiveRange(.25, 4));
+        expect(style.defaultX, inInclusiveRange(0, 1));
+        expect(style.defaultY, inInclusiveRange(0, 1));
+      }
     });
   });
 }

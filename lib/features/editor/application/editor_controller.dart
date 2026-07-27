@@ -11,6 +11,7 @@ import '../domain/crop_ratio_option.dart';
 import '../domain/date_stamp_style.dart';
 import '../domain/light_leak_style.dart';
 import '../domain/photo_frame_style.dart';
+import '../domain/procedural_effect_style.dart';
 import 'editor_state.dart';
 import 'edit_history_state.dart';
 
@@ -493,6 +494,131 @@ class EditorController extends Notifier<EditorState> {
     _updateRecipe(
       state.recipe.copyWith(presetId: null, grainAmount: 0, vignetteAmount: 0),
     );
+  }
+
+  void selectProceduralEffect(
+    ProceduralEffectStyle? style,
+    ProceduralEffectKind kind,
+  ) {
+    if (style == null) {
+      resetProceduralEffect(kind);
+      return;
+    }
+    switch (kind) {
+      case ProceduralEffectKind.dust:
+        _updateRecipe(
+          state.recipe.copyWith(
+            dustId: style.id,
+            dustOpacity: style.defaultOpacity,
+            dustScale: style.defaultScale,
+            dustRotation: style.defaultRotation,
+            dustOffsetX: style.defaultX,
+            dustOffsetY: style.defaultY,
+          ),
+        );
+      case ProceduralEffectKind.scratch:
+        _updateRecipe(
+          state.recipe.copyWith(
+            scratchId: style.id,
+            scratchOpacity: style.defaultOpacity,
+            scratchScale: style.defaultScale,
+            scratchRotation: style.defaultRotation,
+            scratchOffsetX: style.defaultX,
+            scratchOffsetY: style.defaultY,
+          ),
+        );
+      case ProceduralEffectKind.sunRay:
+        _updateRecipe(
+          state.recipe.copyWith(
+            sunRayId: style.id,
+            sunRayOpacity: style.defaultOpacity,
+            sunRayScale: style.defaultScale,
+            sunRayRotation: style.defaultRotation,
+            sunRayOffsetX: style.defaultX,
+            sunRayOffsetY: style.defaultY,
+          ),
+        );
+    }
+  }
+
+  void updateProceduralEffect({
+    required ProceduralEffectKind kind,
+    double? opacity,
+    double? scale,
+    double? rotation,
+    double? x,
+    double? y,
+  }) {
+    switch (kind) {
+      case ProceduralEffectKind.dust:
+        _updateRecipe(
+          state.recipe.copyWith(
+            dustOpacity: opacity,
+            dustScale: scale,
+            dustRotation: rotation,
+            dustOffsetX: x,
+            dustOffsetY: y,
+          ),
+        );
+      case ProceduralEffectKind.scratch:
+        _updateRecipe(
+          state.recipe.copyWith(
+            scratchOpacity: opacity,
+            scratchScale: scale,
+            scratchRotation: rotation,
+            scratchOffsetX: x,
+            scratchOffsetY: y,
+          ),
+        );
+      case ProceduralEffectKind.sunRay:
+        _updateRecipe(
+          state.recipe.copyWith(
+            sunRayOpacity: opacity,
+            sunRayScale: scale,
+            sunRayRotation: rotation,
+            sunRayOffsetX: x,
+            sunRayOffsetY: y,
+          ),
+        );
+    }
+  }
+
+  void resetProceduralEffect(ProceduralEffectKind kind) {
+    switch (kind) {
+      case ProceduralEffectKind.dust:
+        _updateRecipe(
+          state.recipe.copyWith(
+            dustId: null,
+            dustOpacity: 0,
+            dustRotation: 0,
+            dustScale: 1,
+            dustOffsetX: .5,
+            dustOffsetY: .5,
+          ),
+        );
+      case ProceduralEffectKind.scratch:
+        _updateRecipe(
+          state.recipe.copyWith(
+            scratchId: null,
+            scratchOpacity: 0,
+            scratchRotation: 0,
+            scratchScale: 1,
+            scratchOffsetX: .5,
+            scratchOffsetY: .5,
+          ),
+        );
+      case ProceduralEffectKind.sunRay:
+        _updateRecipe(
+          state.recipe.copyWith(
+            sunRayId: null,
+            sunRayOpacity: 0,
+            sunRayRotation: 0,
+            sunRayScale: 1,
+            sunRayOffsetX: .5,
+            sunRayOffsetY: .5,
+          ),
+        );
+    }
   }
 
   void _updateRecipe(EditRecipe recipe) {

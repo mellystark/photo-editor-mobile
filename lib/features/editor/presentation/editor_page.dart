@@ -11,6 +11,7 @@ import '../application/editor_state.dart';
 import '../domain/date_stamp_style.dart';
 import '../domain/light_leak_style.dart';
 import '../domain/photo_frame_style.dart';
+import '../domain/procedural_effect_style.dart';
 import '../../export/presentation/export_page.dart';
 import 'widgets/crop_section.dart';
 import 'widgets/date_stamp_section.dart';
@@ -218,6 +219,7 @@ class _EditorPageState extends ConsumerState<EditorPage> {
               ),
             ),
             _EditorPanel(
+              controller: controller,
               photoPath: session.photo.previewPath,
               projectId: session.photo.projectId,
               state: editorState,
@@ -263,10 +265,22 @@ class _EditorPageState extends ConsumerState<EditorPage> {
   }
 }
 
-enum _EditorSection { presets, adjustments, film, light, date, frame, crop }
+enum _EditorSection {
+  presets,
+  adjustments,
+  film,
+  light,
+  sun,
+  dust,
+  scratch,
+  date,
+  frame,
+  crop,
+}
 
 class _EditorPanel extends StatefulWidget {
   const _EditorPanel({
+    required this.controller,
     required this.photoPath,
     required this.projectId,
     required this.state,
@@ -306,6 +320,7 @@ class _EditorPanel extends StatefulWidget {
     required this.onEditCancel,
   });
 
+  final EditorController controller;
   final String photoPath;
   final String projectId;
   final EditorState state;
@@ -436,6 +451,24 @@ class _EditorPanelState extends State<_EditorPanel> {
         onPositioningChanged: widget.onLightPositioningChanged,
         onReset: widget.onResetLight,
       ),
+      _EditorSection.sun => _ProceduralEffectSection(
+        kind: ProceduralEffectKind.sunRay,
+        recipe: widget.state.recipe,
+        styles: sunRayStyles,
+        controller: widget.controller,
+      ),
+      _EditorSection.dust => _ProceduralEffectSection(
+        kind: ProceduralEffectKind.dust,
+        recipe: widget.state.recipe,
+        styles: dustStyles,
+        controller: widget.controller,
+      ),
+      _EditorSection.scratch => _ProceduralEffectSection(
+        kind: ProceduralEffectKind.scratch,
+        recipe: widget.state.recipe,
+        styles: scratchStyles,
+        controller: widget.controller,
+      ),
       _EditorSection.date => DateStampSection(
         recipe: widget.state.recipe,
         isPositioning: widget.state.isPositioningDate,
@@ -501,6 +534,24 @@ class _EditorPanelState extends State<_EditorPanel> {
                         onTap: () {
                           _selectSection(_EditorSection.presets);
                         },
+                      ),
+                      _EditorTool(
+                        icon: Icons.sunny_snowing,
+                        label: 'Güneş',
+                        isActive: _activeSection == _EditorSection.sun,
+                        onTap: () => _selectSection(_EditorSection.sun),
+                      ),
+                      _EditorTool(
+                        icon: Icons.blur_on,
+                        label: 'Toz',
+                        isActive: _activeSection == _EditorSection.dust,
+                        onTap: () => _selectSection(_EditorSection.dust),
+                      ),
+                      _EditorTool(
+                        icon: Icons.texture,
+                        label: 'Çizik',
+                        isActive: _activeSection == _EditorSection.scratch,
+                        onTap: () => _selectSection(_EditorSection.scratch),
                       ),
                       _EditorTool(
                         icon: Icons.tune,
@@ -947,6 +998,181 @@ class _LightLeakCard extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _ProceduralEffectSection extends StatelessWidget {
+  const _ProceduralEffectSection({
+    required this.kind,
+    required this.recipe,
+    required this.styles,
+    required this.controller,
+  });
+
+  final ProceduralEffectKind kind;
+  final EditRecipe recipe;
+  final List<ProceduralEffectStyle> styles;
+  final EditorController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final String? selectedId = switch (kind) {
+      ProceduralEffectKind.dust => recipe.dustId,
+      ProceduralEffectKind.scratch => recipe.scratchId,
+      ProceduralEffectKind.sunRay => recipe.sunRayId,
+    };
+    final double opacity = switch (kind) {
+      ProceduralEffectKind.dust => recipe.dustOpacity,
+      ProceduralEffectKind.scratch => recipe.scratchOpacity,
+      ProceduralEffectKind.sunRay => recipe.sunRayOpacity,
+    };
+    final double scale = switch (kind) {
+      ProceduralEffectKind.dust => recipe.dustScale,
+      ProceduralEffectKind.scratch => recipe.scratchScale,
+      ProceduralEffectKind.sunRay => recipe.sunRayScale,
+    };
+    final double rotation = switch (kind) {
+      ProceduralEffectKind.dust => recipe.dustRotation,
+      ProceduralEffectKind.scratch => recipe.scratchRotation,
+      ProceduralEffectKind.sunRay => recipe.sunRayRotation,
+    };
+    final double x = switch (kind) {
+      ProceduralEffectKind.dust => recipe.dustOffsetX,
+      ProceduralEffectKind.scratch => recipe.scratchOffsetX,
+      ProceduralEffectKind.sunRay => recipe.sunRayOffsetX,
+    };
+    final double y = switch (kind) {
+      ProceduralEffectKind.dust => recipe.dustOffsetY,
+      ProceduralEffectKind.scratch => recipe.scratchOffsetY,
+      ProceduralEffectKind.sunRay => recipe.sunRayOffsetY,
+    };
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          height: 56,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            children: [
+              ChoiceChip(
+                label: const Text('Kapalı'),
+                selected: selectedId == null,
+                avatar: selectedId == null ? const Icon(Icons.check) : null,
+                onSelected: (_) =>
+                    controller.selectProceduralEffect(null, kind),
+              ),
+              const SizedBox(width: 8),
+              ...styles.map(
+                (style) => Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: Text(style.name),
+                    selected: selectedId == style.id,
+                    avatar: selectedId == style.id
+                        ? const Icon(Icons.check, size: 18)
+                        : null,
+                    onSelected: (_) =>
+                        controller.selectProceduralEffect(style, kind),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (selectedId != null) ...[
+          _EffectSlider(
+            label: 'Yoğunluk',
+            value: opacity,
+            min: 0,
+            max: 1,
+            onChanged: (value) =>
+                controller.updateProceduralEffect(kind: kind, opacity: value),
+          ),
+          _EffectSlider(
+            label: 'Ölçek',
+            value: scale,
+            min: .25,
+            max: 4,
+            onChanged: (value) =>
+                controller.updateProceduralEffect(kind: kind, scale: value),
+          ),
+          _EffectSlider(
+            label: 'Dönüş',
+            value: rotation,
+            min: -180,
+            max: 180,
+            onChanged: (value) =>
+                controller.updateProceduralEffect(kind: kind, rotation: value),
+          ),
+          _EffectSlider(
+            label: 'Yatay',
+            value: x,
+            min: 0,
+            max: 1,
+            onChanged: (value) =>
+                controller.updateProceduralEffect(kind: kind, x: value),
+          ),
+          _EffectSlider(
+            label: 'Dikey',
+            value: y,
+            min: 0,
+            max: 1,
+            onChanged: (value) =>
+                controller.updateProceduralEffect(kind: kind, y: value),
+          ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: () => controller.resetProceduralEffect(kind),
+              icon: const Icon(Icons.restart_alt),
+              label: const Text('Sıfırla'),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _EffectSlider extends StatelessWidget {
+  const _EffectSlider({
+    required this.label,
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.onChanged,
+  });
+
+  final String label;
+  final double value;
+  final double min;
+  final double max;
+  final ValueChanged<double> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: '$label ayarı',
+      value: value.toStringAsFixed(2),
+      child: Row(
+        children: [
+          SizedBox(width: 82, child: Text(label)),
+          Expanded(
+            child: Slider(
+              value: value.clamp(min, max),
+              min: min,
+              max: max,
+              onChanged: onChanged,
+            ),
+          ),
+          SizedBox(
+            width: 46,
+            child: Text(value.toStringAsFixed(1), textAlign: TextAlign.end),
+          ),
+        ],
       ),
     );
   }

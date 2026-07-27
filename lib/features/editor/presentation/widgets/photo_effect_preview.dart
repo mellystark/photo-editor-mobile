@@ -925,6 +925,19 @@ class PhotoEffectLayer extends StatelessWidget {
           fit: StackFit.passthrough,
           children: [
             filteredImage,
+            if (recipe.sunRayId != null && recipe.sunRayOpacity > 0.001)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: CustomPaint(
+                    painter: _SunRayPainter(
+                      opacity: recipe.sunRayOpacity,
+                      scale: recipe.sunRayScale,
+                      x: recipe.sunRayOffsetX,
+                      y: recipe.sunRayOffsetY,
+                    ),
+                  ),
+                ),
+              ),
             if (lightStyle != null && lightOpacity > 0.001)
               Positioned.fill(
                 child: IgnorePointer(
@@ -957,6 +970,32 @@ class PhotoEffectLayer extends StatelessWidget {
                   ),
                 ),
               ),
+            if (recipe.dustId != null && recipe.dustOpacity > 0.001)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: CustomPaint(
+                    painter: _DustScratchPainter(
+                      dust: true,
+                      amount: recipe.dustOpacity,
+                      seed: stableEffectSeed('$grainSeed:${recipe.dustId}:0'),
+                    ),
+                  ),
+                ),
+              ),
+            if (recipe.scratchId != null && recipe.scratchOpacity > 0.001)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: CustomPaint(
+                    painter: _DustScratchPainter(
+                      dust: false,
+                      amount: recipe.scratchOpacity,
+                      seed: stableEffectSeed(
+                        '$grainSeed:${recipe.scratchId}:0',
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             if (recipe.frameId != null && recipe.frameOpacity > 0.001)
               Positioned.fill(
                 child: IgnorePointer(
@@ -981,6 +1020,100 @@ class PhotoEffectLayer extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+class _SunRayPainter extends CustomPainter {
+  const _SunRayPainter({
+    required this.opacity,
+    required this.scale,
+    required this.x,
+    required this.y,
+  });
+
+  final double opacity;
+  final double scale;
+  final double x;
+  final double y;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Offset center = Offset(x * size.width, y * size.height);
+    final double radius = math.min(size.width, size.height) * scale;
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [
+            Colors.white.withValues(alpha: opacity * .75),
+            const Color(0xFFFFD27A).withValues(alpha: opacity * .35),
+            Colors.transparent,
+          ],
+        ).createShader(Rect.fromCircle(center: center, radius: radius))
+        ..blendMode = BlendMode.screen,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _SunRayPainter oldDelegate) {
+    return opacity != oldDelegate.opacity ||
+        scale != oldDelegate.scale ||
+        x != oldDelegate.x ||
+        y != oldDelegate.y;
+  }
+}
+
+class _DustScratchPainter extends CustomPainter {
+  const _DustScratchPainter({
+    required this.dust,
+    required this.amount,
+    required this.seed,
+  });
+
+  final bool dust;
+  final double amount;
+  final int seed;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final math.Random random = math.Random(seed);
+    final Paint paint = Paint()
+      ..color = Colors.white.withValues(alpha: amount * .65)
+      ..strokeWidth = math.max(1, size.shortestSide / 900);
+    final int count = dust
+        ? (40 + amount * 260).round()
+        : (3 + amount * 18).round();
+    for (int index = 0; index < count; index++) {
+      if (dust) {
+        canvas.drawCircle(
+          Offset(
+            random.nextDouble() * size.width,
+            random.nextDouble() * size.height,
+          ),
+          .5 + random.nextDouble() * size.shortestSide / 350,
+          paint,
+        );
+      } else {
+        final double x = random.nextDouble() * size.width;
+        final double start = random.nextDouble() * size.height * .25;
+        canvas.drawLine(
+          Offset(x, start),
+          Offset(
+            x + random.nextDouble() * 4 - 2,
+            size.height * (.7 + random.nextDouble() * .3),
+          ),
+          paint,
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DustScratchPainter oldDelegate) {
+    return dust != oldDelegate.dust ||
+        amount != oldDelegate.amount ||
+        seed != oldDelegate.seed;
   }
 }
 
