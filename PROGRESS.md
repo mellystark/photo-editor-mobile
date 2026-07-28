@@ -242,3 +242,17 @@
 - Ara doğrulama: `flutter analyze` temiz; hedef test dosyası 20/20 başarılı.
 - Native region decode + disk-backed encode entegrasyonu hâlâ tamamlanmadığı
   için original profil P0 açık kalmaya devam ediyor.
+
+## Ayarlar dış eylemleri — 28 Temmuz 2026
+
+- Ayarlardaki dokunsal geri bildirim terimi Türkçeleştirildi.
+- Gerçek e-posta oluşturucu açan “Geri bildirim gönder”, paket kimliğinin
+  Play Store sayfasını uygulama/web fallback ile açan “Play Store’da
+  değerlendir” ve sürüm/gizlilik özetli “Hakkında” eylemleri eklendi.
+- Repository’de doğrulanmış destek e-postası bulunmadığından alıcı adresi
+  uydurulmadı; kullanıcı e-posta uygulamasında alıcıyı seçer. Konu, uygulama
+  sürümü ve platform bilgisi otomatik doldurulur.
+- Store URI ve web URL tek `AppLinks` config kaynağında tutuluyor.
+- Widget testi üç yeni ayar satırını; method-channel testleri store URL
+  sözleşmesini ve feedback gövdesini doğruluyor.
+- `flutter analyze`, hedef testler ve Kotlin dahil debug APK derlemesi başarılı.

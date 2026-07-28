@@ -171,6 +171,20 @@ class MainActivity : FlutterActivity() {
                         )
                         result.success(null)
                     }
+                    "sendFeedback" -> {
+                        sendFeedback(
+                            call.argument<String>("subject")!!,
+                            call.argument<String>("body")!!,
+                        )
+                        result.success(null)
+                    }
+                    "openStoreListing" -> {
+                        openStoreListing(
+                            call.argument<String>("marketUri")!!,
+                            call.argument<String>("webUrl")!!,
+                        )
+                        result.success(null)
+                    }
                     else -> result.notImplemented()
                 }
             } catch (error: Exception) {
@@ -378,6 +392,34 @@ class MainActivity : FlutterActivity() {
             if (!altitude.isNaN()) output.setAltitude(altitude)
         }
         output.saveAttributes()
+    }
+
+    private fun sendFeedback(subject: String, body: String) {
+        val intent = Intent(Intent.ACTION_SENDTO).apply {
+            data = Uri.parse("mailto:")
+            putExtra(Intent.EXTRA_SUBJECT, subject)
+            putExtra(Intent.EXTRA_TEXT, body)
+        }
+        startActivity(Intent.createChooser(intent, "Geri bildirim gönder"))
+    }
+
+    private fun openStoreListing(marketUri: String, webUrl: String) {
+        val market = Intent(
+            Intent.ACTION_VIEW,
+            Uri.parse(marketUri),
+        ).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT)
+        }
+        try {
+            startActivity(market)
+        } catch (_: android.content.ActivityNotFoundException) {
+            startActivity(
+                Intent(
+                    Intent.ACTION_VIEW,
+                    Uri.parse(webUrl),
+                ),
+            )
+        }
     }
 
     override fun onRequestPermissionsResult(

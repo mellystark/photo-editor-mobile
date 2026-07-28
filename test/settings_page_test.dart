@@ -30,11 +30,14 @@ void main() {
 
     expect(find.text('Varsayılan export kalitesi'), findsOneWidget);
     expect(find.text('Varsayılan dosya formatı'), findsOneWidget);
-    expect(find.text('Haptic feedback'), findsOneWidget);
+    expect(find.text('Dokunsal geri bildirim'), findsOneWidget);
     expect(find.text('Çekim tarihini koru'), findsOneWidget);
     expect(find.text('Konum bilgisini kaldır'), findsOneWidget);
     expect(find.text('Açık kaynak lisansları'), findsOneWidget);
     expect(find.text('1.0.0+1'), findsOneWidget);
+    expect(find.text('Geri bildirim gönder'), findsOneWidget);
+    expect(find.text('Play Store’da değerlendir'), findsOneWidget);
+    expect(find.text('Hakkında'), findsOneWidget);
   });
 
   testWidgets('metadata anahtarları cihaz tercihine kaydedilir', (

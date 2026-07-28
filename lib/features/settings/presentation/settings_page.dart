@@ -1,10 +1,14 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../export/domain/export_models.dart';
 import '../application/settings_store.dart';
+import '../application/external_actions.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -14,6 +18,7 @@ class SettingsPage extends StatefulWidget {
 }
 
 class _SettingsPageState extends State<SettingsPage> {
+  static const ExternalActions _externalActions = ExternalActions();
   ExportQuality _quality = ExportQuality.high;
   ExportFormat _format = ExportFormat.jpeg;
   bool _haptic = true;
@@ -101,7 +106,7 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
             ),
             SwitchListTile(
-              title: const Text('Haptic feedback'),
+              title: const Text('Dokunsal geri bildirim'),
               value: _haptic,
               onChanged: (value) {
                 setState(() => _haptic = value);
@@ -145,9 +150,64 @@ class _SettingsPageState extends State<SettingsPage> {
               title: const Text('Uygulama sürümü'),
               subtitle: Text(_version),
             ),
+            ListTile(
+              leading: const Icon(Icons.feedback_outlined),
+              title: const Text('Geri bildirim gönder'),
+              subtitle: const Text(
+                'E-posta uygulamanızda cihaz bilgileriyle taslak oluşturur',
+              ),
+              onTap: () => _runExternalAction(
+                () => _externalActions.sendFeedback(
+                  applicationVersion: _version,
+                  platformVersion: Platform.operatingSystemVersion,
+                ),
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.star_outline),
+              title: const Text('Play Store’da değerlendir'),
+              onTap: () =>
+                  _runExternalAction(_externalActions.openStoreListing),
+            ),
+            ListTile(
+              leading: const Icon(Icons.info_outline),
+              title: const Text('Hakkında'),
+              onTap: _showAbout,
+            ),
           ],
         ),
       ),
+    );
+  }
+
+  Future<void> _runExternalAction(Future<void> Function() action) async {
+    try {
+      await action();
+    } on PlatformException {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Bu işlem için uygun bir uygulama bulunamadı.'),
+        ),
+      );
+    }
+  }
+
+  void _showAbout() {
+    showAboutDialog(
+      context: context,
+      applicationName: 'Analog Lab',
+      applicationVersion: _version,
+      applicationLegalese:
+          'Fotoğraflar yalnızca cihazınızda işlenir. '
+          'Hesap, reklam ve analytics kullanılmaz.',
+      children: const <Widget>[
+        SizedBox(height: 12),
+        Text(
+          'Vintage renkler, prosedürel film efektleri, tarih damgası ve '
+          'çerçevelerle çevrimdışı fotoğraf düzenleyici.',
+        ),
+      ],
     );
   }
 }
