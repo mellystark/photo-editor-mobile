@@ -35,6 +35,8 @@ void main() {
       expect(ExportQuality.high.maxLongEdge, 4096);
       expect(ExportQuality.high.jpegQuality, 92);
       expect(ExportQuality.original.maxLongEdge, isNull);
+      expect(const ExportOptions().preserveCaptureDate, isTrue);
+      expect(const ExportOptions().removeLocationMetadata, isTrue);
     });
 
     test('dosya adı format uzantısını kullanır', () {

@@ -25,6 +25,8 @@ class _ExportPageState extends ConsumerState<ExportPage> {
   ExportFormat _format = ExportFormat.jpeg;
   ExportState _state = const ExportState();
   ExportCancellationToken? _cancellationToken;
+  bool _preserveCaptureDate = true;
+  bool _removeLocationMetadata = true;
 
   @override
   void initState() {
@@ -34,14 +36,23 @@ class _ExportPageState extends ConsumerState<ExportPage> {
 
   Future<void> _loadDefaults() async {
     const SettingsStore store = SettingsStore();
-    final (ExportQuality quality, ExportFormat format) = await (
+    final (
+      ExportQuality quality,
+      ExportFormat format,
+      bool preserveCaptureDate,
+      bool removeLocationMetadata,
+    ) = await (
       store.quality(),
       store.format(),
+      store.preserveCaptureDate(),
+      store.removeLocationMetadata(),
     ).wait;
     if (!mounted || _isBusy) return;
     setState(() {
       _quality = quality;
       _format = format;
+      _preserveCaptureDate = preserveCaptureDate;
+      _removeLocationMetadata = removeLocationMetadata;
     });
   }
 
@@ -60,7 +71,12 @@ class _ExportPageState extends ConsumerState<ExportPage> {
         originalPath: widget.session.photo.originalPath,
         projectId: widget.session.photo.projectId,
         recipe: widget.recipe,
-        options: ExportOptions(quality: _quality, format: _format),
+        options: ExportOptions(
+          quality: _quality,
+          format: _format,
+          preserveCaptureDate: _preserveCaptureDate,
+          removeLocationMetadata: _removeLocationMetadata,
+        ),
         onStateChanged: (state) {
           if (mounted) setState(() => _state = state);
         },

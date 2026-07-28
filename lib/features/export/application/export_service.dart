@@ -125,6 +125,15 @@ class ExportService {
       }
       _throwIfCancelled(cancellationToken);
       await File(temporaryPath).rename(outputPath);
+      if (options.format == ExportFormat.jpeg) {
+        await _channel
+            .invokeMethod<void>('applyExportMetadata', <String, Object>{
+              'sourcePath': source.path,
+              'outputPath': outputPath,
+              'preserveCaptureDate': options.preserveCaptureDate,
+              'removeLocationMetadata': options.removeLocationMetadata,
+            });
+      }
 
       onStateChanged?.call(
         const ExportState(stage: ExportStage.saving, progress: 0.86),
@@ -163,6 +172,8 @@ class ExportService {
             ? 'Fotoğraf dosyası bozuk veya desteklenmeyen bir biçimde.'
             : error.code == 'CANCELLED'
             ? 'Dışa aktarma iptal edildi.'
+            : error.code == 'METADATA_ERROR'
+            ? 'Fotoğrafın metadata tercihleri uygulanamadı.'
             : error.code == 'NO_SPACE'
             ? 'Cihazda fotoğrafı kaydetmek için yeterli boş alan yok.'
             : error.code == 'PERMISSION_DENIED'

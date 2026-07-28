@@ -39,10 +39,14 @@ class ExportOptions {
   const ExportOptions({
     this.quality = ExportQuality.high,
     this.format = ExportFormat.jpeg,
+    this.preserveCaptureDate = true,
+    this.removeLocationMetadata = true,
   });
 
   final ExportQuality quality;
   final ExportFormat format;
+  final bool preserveCaptureDate;
+  final bool removeLocationMetadata;
 }
 
 class ExportResult {

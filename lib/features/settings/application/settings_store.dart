@@ -40,4 +40,14 @@ class SettingsStore {
       orElse: () => ExportFormat.jpeg,
     );
   }
+
+  Future<bool> preserveCaptureDate() async {
+    return (await SharedPreferences.getInstance()).getBool(preserveDateKey) ??
+        true;
+  }
+
+  Future<bool> removeLocationMetadata() async {
+    return (await SharedPreferences.getInstance()).getBool(removeLocationKey) ??
+        true;
+  }
 }

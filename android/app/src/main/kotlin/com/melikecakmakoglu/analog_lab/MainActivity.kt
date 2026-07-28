@@ -102,6 +102,19 @@ class MainActivity : FlutterActivity() {
                         cancelledExports.add(call.argument<String>("requestId")!!)
                         result.success(null)
                     }
+                    "applyExportMetadata" -> {
+                        try {
+                            applyExportMetadata(
+                                call.argument<String>("sourcePath")!!,
+                                call.argument<String>("outputPath")!!,
+                                call.argument<Boolean>("preserveCaptureDate") ?: true,
+                                call.argument<Boolean>("removeLocationMetadata") ?: true,
+                            )
+                            result.success(null)
+                        } catch (error: Exception) {
+                            result.error("METADATA_ERROR", error.localizedMessage, null)
+                        }
+                    }
                     "saveToGallery" -> {
                         val path = call.argument<String>("path")!!
                         val displayName = call.argument<String>("displayName")!!
@@ -316,6 +329,55 @@ class MainActivity : FlutterActivity() {
         } finally {
             if (!working.isRecycled) working.recycle()
         }
+    }
+
+    private fun applyExportMetadata(
+        sourcePath: String,
+        outputPath: String,
+        preserveCaptureDate: Boolean,
+        removeLocationMetadata: Boolean,
+    ) {
+        val source = ExifInterface(sourcePath)
+        val output = ExifInterface(outputPath)
+        val dateTags = arrayOf(
+            ExifInterface.TAG_DATETIME,
+            ExifInterface.TAG_DATETIME_ORIGINAL,
+            ExifInterface.TAG_DATETIME_DIGITIZED,
+            ExifInterface.TAG_OFFSET_TIME,
+            ExifInterface.TAG_OFFSET_TIME_ORIGINAL,
+            ExifInterface.TAG_OFFSET_TIME_DIGITIZED,
+            ExifInterface.TAG_SUBSEC_TIME,
+            ExifInterface.TAG_SUBSEC_TIME_ORIGINAL,
+            ExifInterface.TAG_SUBSEC_TIME_DIGITIZED,
+        )
+        for (tag in dateTags) {
+            output.setAttribute(
+                tag,
+                if (preserveCaptureDate) source.getAttribute(tag) else null,
+            )
+        }
+
+        val gpsTags = arrayOf(
+            ExifInterface.TAG_GPS_LATITUDE,
+            ExifInterface.TAG_GPS_LATITUDE_REF,
+            ExifInterface.TAG_GPS_LONGITUDE,
+            ExifInterface.TAG_GPS_LONGITUDE_REF,
+            ExifInterface.TAG_GPS_ALTITUDE,
+            ExifInterface.TAG_GPS_ALTITUDE_REF,
+            ExifInterface.TAG_GPS_TIMESTAMP,
+            ExifInterface.TAG_GPS_DATESTAMP,
+            ExifInterface.TAG_GPS_PROCESSING_METHOD,
+            ExifInterface.TAG_GPS_AREA_INFORMATION,
+        )
+        for (tag in gpsTags) output.setAttribute(tag, null)
+        if (!removeLocationMetadata) {
+            source.latLong?.let { coordinates ->
+                output.setLatLong(coordinates[0], coordinates[1])
+            }
+            val altitude = source.getAltitude(Double.NaN)
+            if (!altitude.isNaN()) output.setAltitude(altitude)
+        }
+        output.saveAttributes()
     }
 
     override fun onRequestPermissionsResult(
