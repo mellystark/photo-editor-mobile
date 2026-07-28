@@ -153,3 +153,28 @@
 - Android cihaz bağlı olmadığından kamera, MediaStore, paylaşım, process-death ve
   48/108 MP akışları çalışma zamanında doğrulanmadı.
 - Upload keystore bulunmadığından release AAB bilinçli olarak üretilmedi.
+
+## Sonraki doğrulama — 28 Temmuz 2026 03:20
+
+- Standart/Yüksek Android export, EXIF yönü + quarter-turn + crop işlemlerini
+  background executor'da yapıyor ve `BitmapFactory.inSampleSize` değerini decode
+  öncesinde hedef uzun kenara göre seçiyor. Böylece 48/108 MP kaynak bu iki
+  profilde Dart isolate'ına tam çözünürlükte açılmıyor.
+- Native hazırlama `requestId` ile iptal ediliyor; OOM/decode/cancel hata kodları
+  ayrı Türkçe mesajlara çevriliyor.
+- JPEG export ayarları artık gerçek: çekim tarihi tercihe göre kopyalanıyor,
+  konum varsayılan olarak temizleniyor, kullanıcı konumu korumayı seçerse GPS
+  koordinatı aktarılıyor.
+- Sun ray, dust ve scratch fotoğraf üzerinde dokunma/sürükleme ile taşınabiliyor;
+  modlar geri tuşuyla kapanıyor ve dış pointer transaction'ı tek undo oluşturuyor.
+- Ana sayfa gerçek özel preset sayısı ile Drift tabanlı son üç taslağı gösteriyor;
+  empty/loading/error/retry durumları widget testinde doğrulandı.
+- In-memory Drift testleri built-in koruması, özel preset sanitizasyonu, favori/
+  rename/reorder, güvenli orphan cleanup ve gerçek sqlite v1→v2 migration
+  sırasında recipe korunmasını doğruluyor.
+- Fiziksel cihaz için fixture import→preset→renk→light→sun→dust→scratch→date→
+  frame→crop→undo/redo→JPEG export→reopen→duplicate→rename→delete entegrasyon
+  testi eklendi. Bu ortamda Android cihaz yok; `flutter devices` yalnız Windows,
+  Chrome ve Edge gösterdi.
+- Son doğrulama: `flutter analyze` temiz; `flutter test` 56/56 başarılı;
+  `flutter build apk --debug` başarılı.
