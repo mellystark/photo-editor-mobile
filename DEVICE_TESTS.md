@@ -4,6 +4,9 @@ Bağlı Android cihaz veya emulator ile:
 
 ```text
 flutter test integration_test
+
+# Tam fixture editör/export/taslak yaşam döngüsü
+flutter test integration_test/editor_export_flow_test.dart -d <ANDROID_DEVICE_ID>
 flutter run
 ```
 
