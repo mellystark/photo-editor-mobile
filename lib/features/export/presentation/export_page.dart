@@ -10,17 +10,23 @@ import '../domain/export_models.dart';
 import '../../../data/repositories/project_repository.dart';
 
 class ExportPage extends ConsumerStatefulWidget {
-  const ExportPage({required this.session, required this.recipe, super.key});
+  const ExportPage({
+    required this.session,
+    required this.recipe,
+    this.service = const ExportService(),
+    super.key,
+  });
 
   final EditorSession session;
   final EditRecipe recipe;
+  final ExportService service;
 
   @override
   ConsumerState<ExportPage> createState() => _ExportPageState();
 }
 
 class _ExportPageState extends ConsumerState<ExportPage> {
-  final ExportService _service = const ExportService();
+  ExportService get _service => widget.service;
   ExportQuality _quality = ExportQuality.high;
   ExportFormat _format = ExportFormat.jpeg;
   ExportState _state = const ExportState();
