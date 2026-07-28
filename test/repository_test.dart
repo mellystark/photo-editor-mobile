@@ -4,6 +4,7 @@ import 'package:analog_lab/data/database/app_database.dart';
 import 'package:analog_lab/data/repositories/preset_repository.dart';
 import 'package:analog_lab/data/repositories/project_repository.dart';
 import 'package:analog_lab/domain/models/edit_recipe.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -149,6 +150,64 @@ void main() {
       expect(removed, 0);
       expect(await marker.exists(), isTrue);
     });
+  });
+
+  test('taslak kopyası yeni id ve bağımsız proje dosyaları üretir', () async {
+    final Directory temporary = Directory.systemTemp.createTempSync(
+      'analog_lab_duplicate_test_',
+    );
+    addTearDown(() async {
+      if (await temporary.exists()) await temporary.delete(recursive: true);
+    });
+    const String sourceId = 'source-project';
+    final Directory sourceDirectory = Directory(
+      p.join(temporary.path, 'projects', sourceId),
+    )..createSync(recursive: true);
+    final String original = p.join(sourceDirectory.path, 'original.jpg');
+    final String preview = p.join(sourceDirectory.path, 'preview.jpg');
+    final String thumbnail = p.join(sourceDirectory.path, 'thumbnail.jpg');
+    for (final String path in <String>[original, preview, thumbnail]) {
+      File(path).writeAsBytesSync(const <int>[10, 20, 30]);
+    }
+    final DateTime now = DateTime(2026, 7, 27);
+    await database.upsertProject(
+      ProjectsCompanion.insert(
+        id: sourceId,
+        title: 'Kaynak',
+        originalImagePath: original,
+        previewImagePath: preview,
+        thumbnailImagePath: thumbnail,
+        originalFileName: 'source.jpg',
+        imageWidth: 4000,
+        imageHeight: 3000,
+        recipeJson: const Value('{"brightness":0.3}'),
+        createdAt: now,
+        updatedAt: now,
+        lastOpenedAt: now,
+      ),
+    );
+    final Project source = (await database.findProjectById(sourceId))!;
+    final ProjectRepository repository = ProjectRepository(database);
+    final Project duplicate = await repository.duplicateDraft(source);
+
+    expect(duplicate.id, isNot(source.id));
+    expect(duplicate.title, 'Kaynak Kopyası');
+    expect(duplicate.recipeJson, source.recipeJson);
+    expect(duplicate.originalImagePath, isNot(source.originalImagePath));
+    expect(await File(duplicate.originalImagePath).exists(), isTrue);
+    expect(
+      File(duplicate.originalImagePath).readAsBytesSync(),
+      File(source.originalImagePath).readAsBytesSync(),
+    );
+    await repository.renameDraft(duplicate, 'Bağımsız Kopya');
+    expect(
+      (await database.findProjectById(duplicate.id))?.title,
+      'Bağımsız Kopya',
+    );
+    expect(
+      () => repository.renameDraft(duplicate, '   '),
+      throwsA(isA<ProjectUpdateException>()),
+    );
   });
 
   test('Drift schemaVersion v2 migration hedefidir', () {
