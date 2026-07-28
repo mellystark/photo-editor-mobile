@@ -1,5 +1,8 @@
 # Analog Lab v1.0.0 İlerleme Kaydı
 
+> Bu dosyadaki tarihli bölümler geliştirme sırasında alınmış kanıt
+> anlık görüntüleridir. En alttaki tarihli doğrulama güncel durumu temsil eder.
+
 ## Mevcut mimari
 
 - Flutter 3 stable revision `ff37bef603469fb030f2b72995ab929ccfc227f0`,
@@ -200,3 +203,27 @@
   original/preview/thumbnail dosyaları ürettiğini doğruluyor.
 - Son doğrulama: `flutter analyze` temiz; `flutter test` 72/72 başarılı;
   `flutter build apk --debug` başarılı.
+
+## Release yeniden doğrulaması — 28 Temmuz 2026
+
+- `pubspec.yaml` açıklaması ve `README.md` üretim uygulamasını doğru anlatacak
+  şekilde başlangıç Flutter metninden temizlendi.
+- `flutter pub get`: başarılı.
+- `dart format .`: 54 dosya, değişiklik yok.
+- `flutter analyze`: başarılı, `No issues found`.
+- `flutter test`: başarılı, 72/72.
+- `flutter build apk --debug`: başarılı.
+- Debug APK: `build/app/outputs/flutter-apk/app-debug.apk`,
+  `219.680.066` bayt,
+  SHA-256 `4BFC84AD1B664A6CA37EF0E2EA8DA7E95FA6802E8FEC89651CBF242FC3103612`.
+- `scripts/check_16kb_page_size.ps1`: başarılı; APK içindeki native
+  kütüphaneler dahil 16 KB zip alignment doğrulandı.
+- `scripts/check_merged_manifest_permissions.ps1`: başarılı; geniş medya
+  okuma/yönetim izinleri yok, legacy yazma izni API 28 ile sınırlı.
+- Upload keystore yok; güvenli signing kuralı gereği release AAB üretilmedi.
+- Android cihaz bağlı değil; kamera, MediaStore, paylaşım, process-death ve
+  48/108 MP senaryoları `DEVICE_TESTS.md` ile fiziksel cihaz doğrulamasında.
+- Açık P0: Orijinal kalite yolu hâlâ Dart `image` decoder ile tam bitmap açıyor.
+  Standart/yüksek profiller native downsample kullanıyor; fakat 48/108 MP
+  orijinal profil için disk-backed/tile native renderer tamamlanmadan düşük
+  bellek cihazlarında OOM riski kapatılmış sayılmamalıdır.
