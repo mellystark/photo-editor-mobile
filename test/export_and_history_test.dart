@@ -91,6 +91,69 @@ void main() {
       );
       expect(plan.tileSize, 512);
       expect(plan.estimatedWorkingBytes, lessThan(16 * 1024 * 1024));
+      expect(plan.estimatedRawSurfaceBytes, 4000 * 3000 * 4);
+    });
+
+    test('quarter-turn plan çıktı eksenlerini doğru değiştirir', () {
+      final ExportMemoryPlan plan = ExportMemoryPlan.calculate(
+        sourceWidth: 12000,
+        sourceHeight: 9000,
+        cropWidth: .5,
+        cropHeight: .25,
+        quality: ExportQuality.original,
+        quarterTurns: 1,
+      );
+      expect(plan.outputWidth, 4500);
+      expect(plan.outputHeight, 3000);
+    });
+
+    test('tile planı çıktıyı boşluksuz ve taşmadan kaplar', () {
+      final ExportMemoryPlan plan = ExportMemoryPlan.calculate(
+        sourceWidth: 4033,
+        sourceHeight: 3025,
+        cropWidth: 1,
+        cropHeight: 1,
+        quality: ExportQuality.original,
+        memoryBudgetBytes: 48 * 1024 * 1024,
+      );
+      final List<ExportTile> tiles = plan.tiles.toList();
+      expect(tiles, hasLength(plan.tileCount));
+      expect(tiles.first.left, 0);
+      expect(tiles.first.top, 0);
+      expect(tiles.last.right, plan.outputWidth);
+      expect(tiles.last.bottom, plan.outputHeight);
+      expect(
+        tiles.fold<int>(0, (sum, tile) => sum + tile.width * tile.height),
+        plan.outputWidth * plan.outputHeight,
+      );
+      expect(tiles.every((tile) => tile.width <= plan.tileSize), isTrue);
+      expect(tiles.every((tile) => tile.height <= plan.tileSize), isTrue);
+    });
+
+    test('döndürülmüş crop kaynak normalize rectine geri eşlenir', () {
+      final NormalizedExportRect clockwise = mapOrientedRectToSource(
+        left: .1,
+        top: .2,
+        right: .6,
+        bottom: .8,
+        quarterTurns: 1,
+      );
+      expect(clockwise.left, closeTo(.2, 1e-9));
+      expect(clockwise.top, closeTo(.4, 1e-9));
+      expect(clockwise.right, closeTo(.8, 1e-9));
+      expect(clockwise.bottom, closeTo(.9, 1e-9));
+
+      final NormalizedExportRect counterClockwise = mapOrientedRectToSource(
+        left: .1,
+        top: .2,
+        right: .6,
+        bottom: .8,
+        quarterTurns: 3,
+      );
+      expect(counterClockwise.left, closeTo(.2, 1e-9));
+      expect(counterClockwise.top, closeTo(.1, 1e-9));
+      expect(counterClockwise.right, closeTo(.8, 1e-9));
+      expect(counterClockwise.bottom, closeTo(.6, 1e-9));
     });
   });
 

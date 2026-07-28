@@ -227,3 +227,18 @@
   Standart/yüksek profiller native downsample kullanıyor; fakat 48/108 MP
   orijinal profil için disk-backed/tile native renderer tamamlanmadan düşük
   bellek cihazlarında OOM riski kapatılmış sayılmamalıdır.
+
+## Original tile domain temeli — 28 Temmuz 2026
+
+- `ExportMemoryPlan`, quarter-turn sonrasında değişen çıktı eksenlerini doğru
+  hesaplıyor; önceki 90°/270° genişlik clamp hatası giderildi.
+- Bellek bütçesine göre 256/512/1024/2048 tile politikası, üç eşzamanlı RGBA
+  çalışma tamponu ve disk-backed ham yüzey boyutu açıkça modelleniyor.
+- Tile iterator çıktıyı boşluksuz, çakışmasız ve sınır taşması olmadan kaplıyor.
+- Döndürülmüş normalize crop rectini kaynak koordinatlarına geri eşleyen saf
+  dönüşüm eklendi.
+- Yeni testler: quarter-turn boyutları, tile kapsama alanı, ham yüzey hesabı ve
+  clockwise/counter-clockwise crop→source mapping.
+- Ara doğrulama: `flutter analyze` temiz; hedef test dosyası 20/20 başarılı.
+- Native region decode + disk-backed encode entegrasyonu hâlâ tamamlanmadığı
+  için original profil P0 açık kalmaya devam ediyor.
