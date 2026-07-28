@@ -487,7 +487,7 @@ class _RealCropEditorState extends State<_RealCropEditor> {
               Positioned.fill(
                 child: IgnorePointer(
                   child: CustomPaint(
-                    painter: _CropOverlayPainter(
+                    painter: NormalizedCropOverlayPainter(
                       imageRect: imageRect,
                       cropRect: cropScreenRect,
                     ),
@@ -767,8 +767,11 @@ class _RealCropEditorState extends State<_RealCropEditor> {
   }
 }
 
-class _CropOverlayPainter extends CustomPainter {
-  const _CropOverlayPainter({required this.imageRect, required this.cropRect});
+class NormalizedCropOverlayPainter extends CustomPainter {
+  const NormalizedCropOverlayPainter({
+    required this.imageRect,
+    required this.cropRect,
+  });
 
   final Rect imageRect;
   final Rect cropRect;
@@ -833,7 +836,7 @@ class _CropOverlayPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _CropOverlayPainter oldDelegate) {
+  bool shouldRepaint(covariant NormalizedCropOverlayPainter oldDelegate) {
     return oldDelegate.imageRect != imageRect ||
         oldDelegate.cropRect != cropRect;
   }
