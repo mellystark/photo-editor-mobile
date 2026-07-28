@@ -194,8 +194,8 @@ class ExportService {
             : error.code == 'DECODE_ERROR'
             ? 'Fotoğraf dosyası bozuk veya desteklenmeyen bir biçimde.'
             : error.code == 'NATIVE_RENDER_ERROR'
-            ? 'Fotoğrafın orijinal çözünürlüklü bölümleri işlenemedi. '
-                  'Dosyanın bozuk olmadığını kontrol edin.'
+            ? 'Orijinal dışa aktarma hatası: '
+                  '${error.message ?? 'Native renderer ayrıntı döndürmedi.'}'
             : error.code == 'NATIVE_RENDER_UNAVAILABLE'
             ? 'Orijinal çözünürlük Android 11 veya üzerindeki cihazlarda '
                   'kullanılabilir.'
@@ -391,10 +391,7 @@ Future<Map<String, Object>> _renderExport(Map<String, Object> arguments) async {
         : img.copyResize(image, height: maxLongEdge);
   }
 
-  _applyColor(image, recipe);
-  _applySunRay(image, recipe, arguments['projectId']! as String);
-  _applyLightLeak(image, recipe);
-  _applyVignette(image, recipe.vignetteAmount);
+  _applyCombinedBaseEffects(image, recipe, arguments['projectId']! as String);
   _applyGrain(image, recipe.grainAmount, arguments['projectId']! as String);
   _applyDustAndScratch(image, recipe, arguments['projectId']! as String);
   _applyFrame(image, recipe);
@@ -411,7 +408,126 @@ Future<Map<String, Object>> _renderExport(Map<String, Object> arguments) async {
   return <String, Object>{'width': image.width, 'height': image.height};
 }
 
-void _applyColor(img.Image image, EditRecipe recipe) {
+class _RadialEffect {
+  const _RadialEffect({
+    required this.centerX,
+    required this.centerY,
+    required this.radius,
+    required this.opacity,
+    required this.red,
+    required this.green,
+    required this.blue,
+  });
+
+  final double centerX;
+  final double centerY;
+  final double radius;
+  final double opacity;
+  final int red;
+  final int green;
+  final int blue;
+}
+
+void _applyCombinedBaseEffects(
+  img.Image image,
+  EditRecipe recipe,
+  String projectId,
+) {
+  final double minimumEdge = math.min(image.width, image.height).toDouble();
+
+  final _RadialEffect? sunEffect;
+  if (recipe.sunRayId != null && recipe.sunRayOpacity > 0) {
+    final Offset variation = effectVariationOffset(
+      baseSeed: stableEffectSeed(projectId),
+      effectId: recipe.sunRayId!,
+      variation: recipe.sunRayVariation,
+    );
+
+    sunEffect = _RadialEffect(
+      centerX:
+          (recipe.sunRayOffsetX + variation.dx).clamp(0.0, 1.0).toDouble() *
+          image.width,
+      centerY:
+          (recipe.sunRayOffsetY + variation.dy).clamp(0.0, 1.0).toDouble() *
+          image.height,
+      radius: math.max(1.0, 0.9 * recipe.sunRayScale * minimumEdge),
+      opacity: recipe.sunRayOpacity * 0.65,
+      red: 255,
+      green: 225,
+      blue: 150,
+    );
+  } else {
+    sunEffect = null;
+  }
+
+  final _RadialEffect? lightEffect;
+  if (recipe.lightLeakId != null && recipe.lightLeakOpacity > 0) {
+    lightEffect = _RadialEffect(
+      centerX: recipe.lightLeakOffsetX * image.width,
+      centerY: recipe.lightLeakOffsetY * image.height,
+      radius: math.max(1.0, 0.7 * recipe.lightLeakScale * minimumEdge),
+      opacity: recipe.lightLeakOpacity,
+      red: recipe.lightLeakId == 'magenta_edge' ? 220 : 255,
+      green: recipe.lightLeakId == 'white_flash' ? 245 : 90,
+      blue: recipe.lightLeakId == 'magenta_edge' ? 170 : 20,
+    );
+  } else {
+    lightEffect = null;
+  }
+
+  final double vignette = recipe.vignetteAmount.clamp(0.0, 1.0).toDouble();
+  final double vignetteCenterX = image.width / 2;
+  final double vignetteCenterY = image.height / 2;
+  final double vignetteMaximum = math.sqrt(
+    vignetteCenterX * vignetteCenterX + vignetteCenterY * vignetteCenterY,
+  );
+
+  final List<double>? sunX2 = sunEffect == null
+      ? null
+      : List<double>.generate(image.width, (x) {
+          final double delta = x - sunEffect!.centerX;
+          return delta * delta;
+        }, growable: false);
+  final List<double>? sunY2 = sunEffect == null
+      ? null
+      : List<double>.generate(image.height, (y) {
+          final double delta = y - sunEffect!.centerY;
+          return delta * delta;
+        }, growable: false);
+
+  final List<double>? lightX2 = lightEffect == null
+      ? null
+      : List<double>.generate(image.width, (x) {
+          final double delta = x - lightEffect!.centerX;
+          return delta * delta;
+        }, growable: false);
+  final List<double>? lightY2 = lightEffect == null
+      ? null
+      : List<double>.generate(image.height, (y) {
+          final double delta = y - lightEffect!.centerY;
+          return delta * delta;
+        }, growable: false);
+
+  final List<double>? vignetteX2 = vignette <= 0
+      ? null
+      : List<double>.generate(image.width, (x) {
+          final double delta = x - vignetteCenterX;
+          return delta * delta;
+        }, growable: false);
+  final List<double>? vignetteY2 = vignette <= 0
+      ? null
+      : List<double>.generate(image.height, (y) {
+          final double delta = y - vignetteCenterY;
+          return delta * delta;
+        }, growable: false);
+
+  final double sunRadiusSquared = sunEffect == null
+      ? 0
+      : sunEffect.radius * sunEffect.radius;
+  final double lightRadiusSquared = lightEffect == null
+      ? 0
+      : lightEffect.radius * lightEffect.radius;
+
   for (final img.Pixel pixel in image) {
     final EffectRgb color = EffectColorMath.apply(
       recipe,
@@ -419,89 +535,57 @@ void _applyColor(img.Image image, EditRecipe recipe) {
       pixel.g.toDouble(),
       pixel.b.toDouble(),
     );
+
+    double red = color.red.toDouble();
+    double green = color.green.toDouble();
+    double blue = color.blue.toDouble();
+
+    if (sunEffect != null) {
+      final double distanceSquared = sunX2![pixel.x] + sunY2![pixel.y];
+
+      if (distanceSquared < sunRadiusSquared) {
+        final double amount =
+            (1 - math.sqrt(distanceSquared) / sunEffect.radius) *
+            sunEffect.opacity;
+
+        red = red * (1 - amount) + sunEffect.red * amount;
+        green = green * (1 - amount) + sunEffect.green * amount;
+        blue = blue * (1 - amount) + sunEffect.blue * amount;
+      }
+    }
+
+    if (lightEffect != null) {
+      final double distanceSquared = lightX2![pixel.x] + lightY2![pixel.y];
+
+      if (distanceSquared < lightRadiusSquared) {
+        final double amount =
+            (1 - math.sqrt(distanceSquared) / lightEffect.radius) *
+            lightEffect.opacity;
+
+        red = red * (1 - amount) + lightEffect.red * amount;
+        green = green * (1 - amount) + lightEffect.green * amount;
+        blue = blue * (1 - amount) + lightEffect.blue * amount;
+      }
+    }
+
+    if (vignette > 0) {
+      final double distance = math.sqrt(
+        vignetteX2![pixel.x] + vignetteY2![pixel.y],
+      );
+      final double amount =
+          (math.max(0.0, distance / vignetteMaximum - 0.35) / 0.65) *
+          vignette *
+          0.85;
+
+      red *= 1 - amount;
+      green *= 1 - amount;
+      blue *= 1 - amount;
+    }
+
     pixel
-      ..r = color.red
-      ..g = color.green
-      ..b = color.blue;
-  }
-}
-
-void _applyLightLeak(img.Image image, EditRecipe recipe) {
-  if (recipe.lightLeakId == null || recipe.lightLeakOpacity <= 0) return;
-  _radialOverlay(
-    image,
-    x: recipe.lightLeakOffsetX,
-    y: recipe.lightLeakOffsetY,
-    radius: 0.7 * recipe.lightLeakScale,
-    opacity: recipe.lightLeakOpacity,
-    red: recipe.lightLeakId == 'magenta_edge' ? 220 : 255,
-    green: recipe.lightLeakId == 'white_flash' ? 245 : 90,
-    blue: recipe.lightLeakId == 'magenta_edge' ? 170 : 20,
-  );
-}
-
-void _applySunRay(img.Image image, EditRecipe recipe, String projectId) {
-  if (recipe.sunRayId == null || recipe.sunRayOpacity <= 0) return;
-  final int baseSeed = stableEffectSeed(projectId);
-  final Offset variation = effectVariationOffset(
-    baseSeed: baseSeed,
-    effectId: recipe.sunRayId!,
-    variation: recipe.sunRayVariation,
-  );
-  _radialOverlay(
-    image,
-    x: (recipe.sunRayOffsetX + variation.dx).clamp(0, 1),
-    y: (recipe.sunRayOffsetY + variation.dy).clamp(0, 1),
-    radius: 0.9 * recipe.sunRayScale,
-    opacity: recipe.sunRayOpacity * 0.65,
-    red: 255,
-    green: 225,
-    blue: 150,
-  );
-}
-
-void _radialOverlay(
-  img.Image image, {
-  required double x,
-  required double y,
-  required double radius,
-  required double opacity,
-  required int red,
-  required int green,
-  required int blue,
-}) {
-  final double scale = math.min(image.width, image.height).toDouble();
-  final double centerX = x * image.width;
-  final double centerY = y * image.height;
-  final double pixelRadius = math.max(1.0, radius * scale);
-  for (final img.Pixel pixel in image) {
-    final double distance = math.sqrt(
-      math.pow(pixel.x - centerX, 2) + math.pow(pixel.y - centerY, 2),
-    );
-    final double amount = (1 - distance / pixelRadius).clamp(0, 1) * opacity;
-    if (amount <= 0) continue;
-    pixel
-      ..r = pixel.r * (1 - amount) + red * amount
-      ..g = pixel.g * (1 - amount) + green * amount
-      ..b = pixel.b * (1 - amount) + blue * amount;
-  }
-}
-
-void _applyVignette(img.Image image, double intensity) {
-  if (intensity <= 0) return;
-  final double cx = image.width / 2;
-  final double cy = image.height / 2;
-  final double maximum = math.sqrt(cx * cx + cy * cy);
-  for (final img.Pixel pixel in image) {
-    final double distance = math.sqrt(
-      math.pow(pixel.x - cx, 2) + math.pow(pixel.y - cy, 2),
-    );
-    final double amount =
-        (math.max(0, distance / maximum - 0.35) / 0.65) * intensity * 0.85;
-    pixel
-      ..r = pixel.r * (1 - amount)
-      ..g = pixel.g * (1 - amount)
-      ..b = pixel.b * (1 - amount);
+      ..r = red
+      ..g = green
+      ..b = blue;
   }
 }
 

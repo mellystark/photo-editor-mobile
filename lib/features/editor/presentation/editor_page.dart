@@ -126,40 +126,82 @@ class _EditorPageState extends ConsumerState<EditorPage>
               tooltip: 'Daha fazla',
               onSelected: (value) async {
                 if (value == 'preset') {
-                  final TextEditingController input = TextEditingController();
+                  String presetName = '';
+
                   final String? name = await showDialog<String>(
                     context: context,
-                    builder: (dialogContext) => AlertDialog(
-                      title: const Text('Preset olarak kaydet'),
-                      content: TextField(
-                        controller: input,
-                        autofocus: true,
-                        maxLength: 50,
-                        decoration: const InputDecoration(
-                          labelText: 'Preset adı',
-                        ),
-                      ),
-                      actions: [
-                        TextButton(
-                          onPressed: () => Navigator.pop(dialogContext),
-                          child: const Text('Vazgeç'),
-                        ),
-                        FilledButton(
-                          onPressed: () {
-                            if (input.text.trim().isNotEmpty) {
-                              Navigator.pop(dialogContext, input.text);
+                    builder: (dialogContext) {
+                      return AlertDialog(
+                        title: const Text('Preset olarak kaydet'),
+                        content: TextFormField(
+                          autofocus: true,
+                          maxLength: 50,
+                          textInputAction: TextInputAction.done,
+                          decoration: const InputDecoration(
+                            labelText: 'Preset adı',
+                          ),
+                          onChanged: (value) {
+                            presetName = value;
+                          },
+                          onFieldSubmitted: (value) {
+                            final String normalized = value.trim();
+                            if (normalized.isNotEmpty) {
+                              Navigator.of(dialogContext).pop(normalized);
                             }
                           },
-                          child: const Text('Kaydet'),
                         ),
-                      ],
-                    ),
+                        actions: [
+                          TextButton(
+                            onPressed: () {
+                              Navigator.of(dialogContext).pop();
+                            },
+                            child: const Text('Vazgeç'),
+                          ),
+                          FilledButton(
+                            onPressed: () {
+                              final String normalized = presetName.trim();
+                              if (normalized.isNotEmpty) {
+                                Navigator.of(dialogContext).pop(normalized);
+                              }
+                            },
+                            child: const Text('Kaydet'),
+                          ),
+                        ],
+                      );
+                    },
                   );
-                  input.dispose();
-                  if (name != null) {
+
+                  if (!context.mounted || name == null) {
+                    return;
+                  }
+
+                  try {
                     await ref
                         .read(presetRepositoryProvider)
-                        .create(name: name, source: editorState.recipe);
+                        .create(
+                          name: name.trim(),
+                          source: ref.read(provider).recipe,
+                        );
+
+                    if (!context.mounted) {
+                      return;
+                    }
+
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          '“${name.trim()}” preset olarak kaydedildi.',
+                        ),
+                      ),
+                    );
+                  } catch (error) {
+                    if (!context.mounted) {
+                      return;
+                    }
+
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Preset kaydedilemedi: $error')),
+                    );
                   }
                   return;
                 }

@@ -32,6 +32,35 @@ internal class OriginalTileRenderer(private val context: Context) {
 
     private data class Point(val x: Int, val y: Int)
 
+    private data class RadialEffectSpec(
+        val centerX: Double,
+        val centerY: Double,
+        val radius: Double,
+        val radiusSquared: Double,
+        val opacity: Double,
+        val red: Int,
+        val green: Int,
+        val blue: Int,
+    )
+
+    private data class PixelEffectSpec(
+        val brightnessOffset: Double,
+        val contrastFactor: Double,
+        val contrastOffset: Double,
+        val saturationFactor: Double,
+        val warmthRedFactor: Double,
+        val warmthGreenFactor: Double,
+        val warmthBlueFactor: Double,
+        val fadeFactor: Double,
+        val fadeOffset: Double,
+        val sun: RadialEffectSpec?,
+        val light: RadialEffectSpec?,
+        val vignette: Double,
+        val vignetteCenterX: Double,
+        val vignetteCenterY: Double,
+        val vignetteMaximum: Double,
+    )
+
     private class Recipe(private val values: Map<*, *>) {
         fun number(key: String, fallback: Double = 0.0): Double =
             (values[key] as? Number)?.toDouble() ?: fallback
@@ -95,6 +124,12 @@ internal class OriginalTileRenderer(private val context: Context) {
         ).toInt().coerceIn(cropTop + 1, rotatedHeight)
         val outputWidth = cropRight - cropLeft
         val outputHeight = cropBottom - cropTop
+        val pixelEffects = buildPixelEffectSpec(
+            recipe = recipe,
+            projectId = projectId,
+            width = outputWidth,
+            height = outputHeight,
+        )
         val rawBytes = outputWidth.toLong() * outputHeight.toLong() * 4L
         require(rawBytes in 1..Int.MAX_VALUE.toLong()) {
             "Çıktı disk-backed yüzey sınırını aşıyor."
@@ -122,6 +157,7 @@ internal class OriginalTileRenderer(private val context: Context) {
                 rawBytes,
             )
             val output = mappedOutput.order(ByteOrder.LITTLE_ENDIAN)
+            val intOutput = output.asIntBuffer()
             val tilesAcross = ceil(outputWidth.toDouble() / tileSize).toInt()
             val tilesDown = ceil(outputHeight.toDouble() / tileSize).toInt()
             val totalTiles = tilesAcross * tilesDown
@@ -199,37 +235,131 @@ internal class OriginalTileRenderer(private val context: Context) {
                             height,
                             Bitmap.Config.ARGB_8888,
                         )
+                        val decodedWidth = decoded.width
+                        val decodedHeight = decoded.height
+                        val decodedPixels = IntArray(decodedWidth * decodedHeight)
+                        decoded.getPixels(
+                            decodedPixels,
+                            0,
+                            decodedWidth,
+                            0,
+                            0,
+                            decodedWidth,
+                            decodedHeight,
+                        )
+
+                        val origin = mapOutputToRaw(
+                            left,
+                            top,
+                            cropLeft,
+                            cropTop,
+                            turns,
+                            exifWidth,
+                            exifHeight,
+                            orientation,
+                            rawWidth,
+                            rawHeight,
+                        )
+                        val xProbe = when {
+                            outputWidth <= 1 -> origin
+                            left + 1 < outputWidth -> mapOutputToRaw(
+                                left + 1,
+                                top,
+                                cropLeft,
+                                cropTop,
+                                turns,
+                                exifWidth,
+                                exifHeight,
+                                orientation,
+                                rawWidth,
+                                rawHeight,
+                            )
+                            else -> mapOutputToRaw(
+                                left - 1,
+                                top,
+                                cropLeft,
+                                cropTop,
+                                turns,
+                                exifWidth,
+                                exifHeight,
+                                orientation,
+                                rawWidth,
+                                rawHeight,
+                            )
+                        }
+                        val yProbe = when {
+                            outputHeight <= 1 -> origin
+                            top + 1 < outputHeight -> mapOutputToRaw(
+                                left,
+                                top + 1,
+                                cropLeft,
+                                cropTop,
+                                turns,
+                                exifWidth,
+                                exifHeight,
+                                orientation,
+                                rawWidth,
+                                rawHeight,
+                            )
+                            else -> mapOutputToRaw(
+                                left,
+                                top - 1,
+                                cropLeft,
+                                cropTop,
+                                turns,
+                                exifWidth,
+                                exifHeight,
+                                orientation,
+                                rawWidth,
+                                rawHeight,
+                            )
+                        }
+                        val stepXRawX = when {
+                            outputWidth <= 1 -> 0
+                            left + 1 < outputWidth -> xProbe.x - origin.x
+                            else -> origin.x - xProbe.x
+                        }
+                        val stepXRawY = when {
+                            outputWidth <= 1 -> 0
+                            left + 1 < outputWidth -> xProbe.y - origin.y
+                            else -> origin.y - xProbe.y
+                        }
+                        val stepYRawX = when {
+                            outputHeight <= 1 -> 0
+                            top + 1 < outputHeight -> yProbe.x - origin.x
+                            else -> origin.x - yProbe.x
+                        }
+                        val stepYRawY = when {
+                            outputHeight <= 1 -> 0
+                            top + 1 < outputHeight -> yProbe.y - origin.y
+                            else -> origin.y - yProbe.y
+                        }
+
                         val pixels = IntArray(width * height)
                         for (localY in 0 until height) {
+                            var sourceX = origin.x + localY * stepYRawX
+                            var sourceY = origin.y + localY * stepYRawY
+                            val outputY = top + localY
+                            val rowOffset = localY * width
+
                             for (localX in 0 until width) {
-                                val source = mapOutputToRaw(
-                                    left + localX,
-                                    top + localY,
-                                    cropLeft,
-                                    cropTop,
-                                    turns,
-                                    exifWidth,
-                                    exifHeight,
-                                    orientation,
-                                    rawWidth,
-                                    rawHeight,
-                                )
-                                var color = decoded.getPixel(
-                                    source.x - region.left,
-                                    source.y - region.top,
-                                )
+                                val decodedX = sourceX - region.left
+                                val decodedY = sourceY - region.top
+                                var color = decodedPixels[
+                                    decodedY * decodedWidth + decodedX
+                                ]
                                 color = applyPixelEffects(
-                                    color,
-                                    left + localX,
-                                    top + localY,
-                                    outputWidth,
-                                    outputHeight,
-                                    recipe,
-                                    projectId,
+                                    source = color,
+                                    x = left + localX,
+                                    y = outputY,
+                                    spec = pixelEffects,
                                 )
-                                pixels[localY * width + localX] = color
+                                pixels[rowOffset + localX] = color
+                                sourceX += stepXRawX
+                                sourceY += stepXRawY
                             }
                         }
+
                         tile.setPixels(pixels, 0, width, 0, 0, width, height)
                         drawProceduralLayers(
                             tile,
@@ -241,25 +371,25 @@ internal class OriginalTileRenderer(private val context: Context) {
                             projectId,
                         )
                         tile.getPixels(pixels, 0, width, 0, 0, width, height)
+
+                        for (index in pixels.indices) {
+                            val color = pixels[index]
+                            pixels[index] = (Color.alpha(color) shl 24) or
+                                (Color.blue(color) shl 16) or
+                                (Color.green(color) shl 8) or
+                                Color.red(color)
+                        }
                         for (localY in 0 until height) {
-                            var offset =
-                                ((top + localY) * outputWidth + left) * 4
-                            for (localX in 0 until width) {
-                                val color = pixels[localY * width + localX]
-                                val rgba = (Color.alpha(color) shl 24) or
-                                    (Color.blue(color) shl 16) or
-                                    (Color.green(color) shl 8) or
-                                    Color.red(color)
-                                output.putInt(offset, rgba)
-                                offset += 4
-                            }
+                            intOutput.position(
+                                (top + localY) * outputWidth + left,
+                            )
+                            intOutput.put(pixels, localY * width, width)
                         }
                         decoded.recycle()
                         tile.recycle()
                         completedTiles++
                         onProgress(completedTiles.toDouble() / totalTiles)
                     }
-                    mappedOutput.force()
                 }
             } finally {
                 regionDecoder.recycle()
@@ -324,110 +454,166 @@ internal class OriginalTileRenderer(private val context: Context) {
         )
     }
 
+    private fun buildPixelEffectSpec(
+        recipe: Recipe,
+        projectId: String,
+        width: Int,
+        height: Int,
+    ): PixelEffectSpec {
+        val brightnessOffset =
+            recipe.number("brightness").coerceIn(-1.0, 1.0) * 255
+        val contrastFactor =
+            1 + recipe.number("contrast").coerceIn(-1.0, 1.0)
+        val contrastOffset = 128 * (1 - contrastFactor)
+        val saturationFactor =
+            1 + recipe.number("saturation").coerceIn(-1.0, 1.0)
+        val warmth = recipe.number("warmth").coerceIn(-1.0, 1.0)
+        val fade = recipe.number("fade").coerceIn(0.0, 1.0)
+        val minimumEdge = min(width, height).toDouble()
+
+        val sun = recipe.text("sunRayId")?.let { effectId ->
+            val opacity = recipe.number("sunRayOpacity")
+            if (opacity <= 0) {
+                null
+            } else {
+                val variation = variationOffset(
+                    stableSeed(projectId),
+                    effectId,
+                    recipe.integer("sunRayVariation"),
+                )
+                val radius = max(
+                    1.0,
+                    .9 * recipe.number("sunRayScale", 1.0) * minimumEdge,
+                )
+                RadialEffectSpec(
+                    centerX = (
+                        recipe.number("sunRayOffsetX", .5) + variation.first
+                    ).coerceIn(0.0, 1.0) * width,
+                    centerY = (
+                        recipe.number("sunRayOffsetY", .5) + variation.second
+                    ).coerceIn(0.0, 1.0) * height,
+                    radius = radius,
+                    radiusSquared = radius * radius,
+                    opacity = opacity * .65,
+                    red = 255,
+                    green = 225,
+                    blue = 150,
+                )
+            }
+        }
+
+        val light = recipe.text("lightLeakId")?.let { effectId ->
+            val opacity = recipe.number("lightLeakOpacity")
+            if (opacity <= 0) {
+                null
+            } else {
+                val radius = max(
+                    1.0,
+                    .7 * recipe.number("lightLeakScale", 1.0) * minimumEdge,
+                )
+                RadialEffectSpec(
+                    centerX = recipe.number("lightLeakOffsetX", .5) * width,
+                    centerY = recipe.number("lightLeakOffsetY", .5) * height,
+                    radius = radius,
+                    radiusSquared = radius * radius,
+                    opacity = opacity,
+                    red = if (effectId == "magenta_edge") 220 else 255,
+                    green = if (effectId == "white_flash") 245 else 90,
+                    blue = if (effectId == "magenta_edge") 170 else 20,
+                )
+            }
+        }
+
+        val vignetteCenterX = width / 2.0
+        val vignetteCenterY = height / 2.0
+
+        return PixelEffectSpec(
+            brightnessOffset = brightnessOffset,
+            contrastFactor = contrastFactor,
+            contrastOffset = contrastOffset,
+            saturationFactor = saturationFactor,
+            warmthRedFactor = 1 + .22 * warmth,
+            warmthGreenFactor = 1 + .04 * warmth,
+            warmthBlueFactor = 1 - .28 * warmth,
+            fadeFactor = 1 - .28 * fade,
+            fadeOffset = 255 * .11 * fade,
+            sun = sun,
+            light = light,
+            vignette = recipe.number("vignetteAmount").coerceIn(0.0, 1.0),
+            vignetteCenterX = vignetteCenterX,
+            vignetteCenterY = vignetteCenterY,
+            vignetteMaximum = sqrt(
+                vignetteCenterX * vignetteCenterX +
+                    vignetteCenterY * vignetteCenterY,
+            ),
+        )
+    }
+
     private fun applyPixelEffects(
         source: Int,
         x: Int,
         y: Int,
-        width: Int,
-        height: Int,
-        recipe: Recipe,
-        projectId: String,
+        spec: PixelEffectSpec,
     ): Int {
-        var red = Color.red(source).toDouble()
-        var green = Color.green(source).toDouble()
-        var blue = Color.blue(source).toDouble()
-        val brightness = recipe.number("brightness").coerceIn(-1.0, 1.0) * 255
-        red += brightness
-        green += brightness
-        blue += brightness
-        val contrast = 1 + recipe.number("contrast").coerceIn(-1.0, 1.0)
-        red = red * contrast + 128 * (1 - contrast)
-        green = green * contrast + 128 * (1 - contrast)
-        blue = blue * contrast + 128 * (1 - contrast)
-        val saturation = 1 + recipe.number("saturation").coerceIn(-1.0, 1.0)
-        val luminance = red * .2126 + green * .7152 + blue * .0722
-        red = luminance + (red - luminance) * saturation
-        green = luminance + (green - luminance) * saturation
-        blue = luminance + (blue - luminance) * saturation
-        val warmth = recipe.number("warmth").coerceIn(-1.0, 1.0)
-        red *= 1 + .22 * warmth
-        green *= 1 + .04 * warmth
-        blue *= 1 - .28 * warmth
-        val fade = recipe.number("fade").coerceIn(0.0, 1.0)
-        val fadeFactor = 1 - .28 * fade
-        val fadeOffset = 255 * .11 * fade
-        red = red * fadeFactor + fadeOffset
-        green = green * fadeFactor + fadeOffset
-        blue = blue * fadeFactor + fadeOffset
+        var red = Color.red(source).toDouble() + spec.brightnessOffset
+        var green = Color.green(source).toDouble() + spec.brightnessOffset
+        var blue = Color.blue(source).toDouble() + spec.brightnessOffset
 
-        fun overlay(
-            centerX: Double,
-            centerY: Double,
-            radius: Double,
-            opacity: Double,
-            overlayRed: Int,
-            overlayGreen: Int,
-            overlayBlue: Int,
-        ) {
-            val distance = sqrt(
-                (x - centerX) * (x - centerX) +
-                    (y - centerY) * (y - centerY),
-            )
+        red = red * spec.contrastFactor + spec.contrastOffset
+        green = green * spec.contrastFactor + spec.contrastOffset
+        blue = blue * spec.contrastFactor + spec.contrastOffset
+
+        val luminance = red * .2126 + green * .7152 + blue * .0722
+        red = luminance + (red - luminance) * spec.saturationFactor
+        green = luminance + (green - luminance) * spec.saturationFactor
+        blue = luminance + (blue - luminance) * spec.saturationFactor
+
+        red *= spec.warmthRedFactor
+        green *= spec.warmthGreenFactor
+        blue *= spec.warmthBlueFactor
+
+        red = red * spec.fadeFactor + spec.fadeOffset
+        green = green * spec.fadeFactor + spec.fadeOffset
+        blue = blue * spec.fadeFactor + spec.fadeOffset
+
+        spec.sun?.let { effect ->
+            val deltaX = x - effect.centerX
+            val deltaY = y - effect.centerY
+            val distanceSquared = deltaX * deltaX + deltaY * deltaY
+            if (distanceSquared < effect.radiusSquared) {
+                val amount =
+                    (1 - sqrt(distanceSquared) / effect.radius) * effect.opacity
+                red = red * (1 - amount) + effect.red * amount
+                green = green * (1 - amount) + effect.green * amount
+                blue = blue * (1 - amount) + effect.blue * amount
+            }
+        }
+
+        spec.light?.let { effect ->
+            val deltaX = x - effect.centerX
+            val deltaY = y - effect.centerY
+            val distanceSquared = deltaX * deltaX + deltaY * deltaY
+            if (distanceSquared < effect.radiusSquared) {
+                val amount =
+                    (1 - sqrt(distanceSquared) / effect.radius) * effect.opacity
+                red = red * (1 - amount) + effect.red * amount
+                green = green * (1 - amount) + effect.green * amount
+                blue = blue * (1 - amount) + effect.blue * amount
+            }
+        }
+
+        if (spec.vignette > 0) {
+            val deltaX = x - spec.vignetteCenterX
+            val deltaY = y - spec.vignetteCenterY
+            val distance = sqrt(deltaX * deltaX + deltaY * deltaY)
             val amount = (
-                1 - distance / max(1.0, radius)
-            ).coerceIn(0.0, 1.0) * opacity
-            red = red * (1 - amount) + overlayRed * amount
-            green = green * (1 - amount) + overlayGreen * amount
-            blue = blue * (1 - amount) + overlayBlue * amount
-        }
-        val minimumEdge = min(width, height).toDouble()
-        recipe.text("sunRayId")?.let { effectId ->
-            val variation = variationOffset(
-                stableSeed(projectId),
-                effectId,
-                recipe.integer("sunRayVariation"),
-            )
-            overlay(
-                (
-                    recipe.number("sunRayOffsetX", .5) + variation.first
-                ).coerceIn(0.0, 1.0) * width,
-                (
-                    recipe.number("sunRayOffsetY", .5) + variation.second
-                ).coerceIn(0.0, 1.0) * height,
-                .9 * recipe.number("sunRayScale", 1.0) * minimumEdge,
-                recipe.number("sunRayOpacity") * .65,
-                255,
-                225,
-                150,
-            )
-        }
-        recipe.text("lightLeakId")?.let { effectId ->
-            overlay(
-                recipe.number("lightLeakOffsetX", .5) * width,
-                recipe.number("lightLeakOffsetY", .5) * height,
-                .7 * recipe.number("lightLeakScale", 1.0) * minimumEdge,
-                recipe.number("lightLeakOpacity"),
-                if (effectId == "magenta_edge") 220 else 255,
-                if (effectId == "white_flash") 245 else 90,
-                if (effectId == "magenta_edge") 170 else 20,
-            )
-        }
-        val vignette = recipe.number("vignetteAmount")
-        if (vignette > 0) {
-            val centerX = width / 2.0
-            val centerY = height / 2.0
-            val maximum = sqrt(centerX * centerX + centerY * centerY)
-            val distance = sqrt(
-                (x - centerX) * (x - centerX) +
-                    (y - centerY) * (y - centerY),
-            )
-            val amount = (
-                max(0.0, distance / maximum - .35) / .65
-            ) * vignette * .85
+                max(0.0, distance / spec.vignetteMaximum - .35) / .65
+            ) * spec.vignette * .85
             red *= 1 - amount
             green *= 1 - amount
             blue *= 1 - amount
         }
+
         return Color.argb(
             Color.alpha(source),
             red.roundToInt().coerceIn(0, 255),

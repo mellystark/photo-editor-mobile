@@ -19,43 +19,64 @@ class _PresetsPageState extends ConsumerState<PresetsPage> {
   }
 
   Future<void> _rename(Preset preset) async {
-    final TextEditingController controller = TextEditingController(
-      text: preset.name,
-    );
+    String presetName = preset.name;
+
     final String? name = await showDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Preset’i Yeniden Adlandır'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          maxLength: 50,
-          decoration: const InputDecoration(labelText: 'Preset adı'),
-          onSubmitted: (value) {
-            if (value.trim().isNotEmpty) {
-              Navigator.pop(dialogContext, value);
-            }
-          },
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Vazgeç'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (controller.text.trim().isNotEmpty) {
-                Navigator.pop(dialogContext, controller.text);
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('Preset’i Yeniden Adlandır'),
+          content: TextFormField(
+            initialValue: preset.name,
+            autofocus: true,
+            maxLength: 50,
+            textInputAction: TextInputAction.done,
+            decoration: const InputDecoration(labelText: 'Preset adı'),
+            onChanged: (value) {
+              presetName = value;
+            },
+            onFieldSubmitted: (value) {
+              final String normalized = value.trim();
+              if (normalized.isNotEmpty) {
+                Navigator.of(dialogContext).pop(normalized);
               }
             },
-            child: const Text('Kaydet'),
           ),
-        ],
-      ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+              },
+              child: const Text('Vazgeç'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final String normalized = presetName.trim();
+                if (normalized.isNotEmpty) {
+                  Navigator.of(dialogContext).pop(normalized);
+                }
+              },
+              child: const Text('Kaydet'),
+            ),
+          ],
+        );
+      },
     );
-    controller.dispose();
-    if (name != null && mounted) {
-      await ref.read(presetRepositoryProvider).rename(preset, name);
+
+    if (!mounted || name == null) {
+      return;
+    }
+
+    try {
+      await ref.read(presetRepositoryProvider).rename(preset, name.trim());
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Preset yeniden adlandırılamadı: $error')),
+      );
     }
   }
 
