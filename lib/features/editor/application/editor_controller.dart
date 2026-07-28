@@ -72,6 +72,7 @@ class EditorController extends Notifier<EditorState> {
       isPositioningLight: false,
       isPositioningDate: false,
       isPositioningCrop: false,
+      positioningEffect: null,
       saveError: null,
       lastSavedAt: null,
     );
@@ -267,6 +268,7 @@ class EditorController extends Notifier<EditorState> {
       isPositioningLight: canEnable,
       isPositioningDate: canEnable ? false : state.isPositioningDate,
       isPositioningCrop: canEnable ? false : state.isPositioningCrop,
+      clearPositioningEffect: canEnable,
     );
   }
 
@@ -364,6 +366,7 @@ class EditorController extends Notifier<EditorState> {
       isPositioningDate: canEnable,
       isPositioningLight: canEnable ? false : state.isPositioningLight,
       isPositioningCrop: canEnable ? false : state.isPositioningCrop,
+      clearPositioningEffect: canEnable,
     );
   }
 
@@ -497,6 +500,7 @@ class EditorController extends Notifier<EditorState> {
       isPositioningCrop: enabled,
       isPositioningLight: enabled ? false : state.isPositioningLight,
       isPositioningDate: enabled ? false : state.isPositioningDate,
+      clearPositioningEffect: enabled,
     );
   }
 
@@ -505,6 +509,17 @@ class EditorController extends Notifier<EditorState> {
       isPositioningLight: false,
       isPositioningDate: false,
       isPositioningCrop: false,
+      clearPositioningEffect: true,
+    );
+  }
+
+  void setProceduralPositioning(ProceduralEffectKind kind, bool enabled) {
+    state = state.copyWith(
+      isPositioningLight: false,
+      isPositioningDate: false,
+      isPositioningCrop: false,
+      positioningEffect: enabled ? kind : null,
+      clearPositioningEffect: !enabled,
     );
   }
 
@@ -654,6 +669,9 @@ class EditorController extends Notifier<EditorState> {
   }
 
   void resetProceduralEffect(ProceduralEffectKind kind) {
+    if (state.positioningEffect == kind) {
+      state = state.copyWith(clearPositioningEffect: true);
+    }
     switch (kind) {
       case ProceduralEffectKind.dust:
         _updateRecipe(

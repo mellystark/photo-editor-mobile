@@ -66,7 +66,8 @@ class _EditorPageState extends ConsumerState<EditorPage>
     final bool hasActiveMode =
         editorState.isPositioningLight ||
         editorState.isPositioningDate ||
-        editorState.isPositioningCrop;
+        editorState.isPositioningCrop ||
+        editorState.positioningEffect != null;
     return PopScope(
       canPop: !hasActiveMode,
       onPopInvokedWithResult: (didPop, result) {
@@ -277,6 +278,9 @@ class _EditorPageState extends ConsumerState<EditorPage>
                             !_showOriginal && editorState.isPositioningDate,
                         cropPositioningEnabled:
                             !_showOriginal && editorState.isPositioningCrop,
+                        proceduralPositioningKind: _showOriginal
+                            ? null
+                            : editorState.positioningEffect,
                         onLightPositionChanged: (position) {
                           controller.updateLightLeakPosition(
                             x: position.dx,
@@ -290,6 +294,17 @@ class _EditorPageState extends ConsumerState<EditorPage>
                           );
                         },
                         onCropRectChanged: controller.updateCropRect,
+                        onProceduralPositionChanged: (position) {
+                          final ProceduralEffectKind? kind =
+                              editorState.positioningEffect;
+                          if (kind != null) {
+                            controller.updateProceduralEffect(
+                              kind: kind,
+                              x: position.dx,
+                              y: position.dy,
+                            );
+                          }
+                        },
                       ),
                     ),
                   ),
@@ -492,6 +507,17 @@ class _EditorPanelState extends State<_EditorPanel> {
       widget.onCropPositioningChanged(false);
     }
 
+    final ProceduralEffectKind? activeEffect = widget.state.positioningEffect;
+    final _EditorSection? effectSection = switch (activeEffect) {
+      ProceduralEffectKind.sunRay => _EditorSection.sun,
+      ProceduralEffectKind.dust => _EditorSection.dust,
+      ProceduralEffectKind.scratch => _EditorSection.scratch,
+      null => null,
+    };
+    if (activeEffect != null && section != effectSection) {
+      widget.controller.setProceduralPositioning(activeEffect, false);
+    }
+
     setState(() {
       _activeSection = section;
     });
@@ -538,18 +564,24 @@ class _EditorPanelState extends State<_EditorPanel> {
         recipe: widget.state.recipe,
         styles: sunRayStyles,
         controller: widget.controller,
+        isPositioning:
+            widget.state.positioningEffect == ProceduralEffectKind.sunRay,
       ),
       _EditorSection.dust => _ProceduralEffectSection(
         kind: ProceduralEffectKind.dust,
         recipe: widget.state.recipe,
         styles: dustStyles,
         controller: widget.controller,
+        isPositioning:
+            widget.state.positioningEffect == ProceduralEffectKind.dust,
       ),
       _EditorSection.scratch => _ProceduralEffectSection(
         kind: ProceduralEffectKind.scratch,
         recipe: widget.state.recipe,
         styles: scratchStyles,
         controller: widget.controller,
+        isPositioning:
+            widget.state.positioningEffect == ProceduralEffectKind.scratch,
       ),
       _EditorSection.date => DateStampSection(
         recipe: widget.state.recipe,
@@ -1092,12 +1124,14 @@ class _ProceduralEffectSection extends StatelessWidget {
     required this.recipe,
     required this.styles,
     required this.controller,
+    required this.isPositioning,
   });
 
   final ProceduralEffectKind kind;
   final EditRecipe recipe;
   final List<ProceduralEffectStyle> styles;
   final EditorController controller;
+  final bool isPositioning;
 
   @override
   Widget build(BuildContext context) {
@@ -1166,6 +1200,19 @@ class _ProceduralEffectSection extends StatelessWidget {
           ),
         ),
         if (selectedId != null) ...[
+          Align(
+            alignment: Alignment.centerRight,
+            child: FilledButton.tonalIcon(
+              onPressed: () =>
+                  controller.setProceduralPositioning(kind, !isPositioning),
+              icon: Icon(
+                isPositioning ? Icons.check : Icons.touch_app_outlined,
+              ),
+              label: Text(
+                isPositioning ? 'Konumu tamamla' : 'Fotoğraf üzerinde taşı',
+              ),
+            ),
+          ),
           _EffectSlider(
             label: 'Yoğunluk',
             value: opacity,

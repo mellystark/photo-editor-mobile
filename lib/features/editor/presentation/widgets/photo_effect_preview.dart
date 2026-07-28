@@ -10,6 +10,7 @@ import '../../domain/date_stamp_style.dart';
 import '../../domain/light_leak_style.dart';
 import '../../domain/photo_frame_style.dart';
 import '../../domain/effect_render_spec.dart';
+import '../../domain/procedural_effect_style.dart';
 
 class PhotoEffectPreview extends StatelessWidget {
   const PhotoEffectPreview({
@@ -21,9 +22,11 @@ class PhotoEffectPreview extends StatelessWidget {
     required this.lightPositioningEnabled,
     required this.datePositioningEnabled,
     required this.cropPositioningEnabled,
+    required this.proceduralPositioningKind,
     required this.onLightPositionChanged,
     required this.onDatePositionChanged,
     required this.onCropRectChanged,
+    required this.onProceduralPositionChanged,
     super.key,
   });
 
@@ -36,12 +39,14 @@ class PhotoEffectPreview extends StatelessWidget {
   final bool lightPositioningEnabled;
   final bool datePositioningEnabled;
   final bool cropPositioningEnabled;
+  final ProceduralEffectKind? proceduralPositioningKind;
 
   final ValueChanged<Offset> onLightPositionChanged;
 
   final ValueChanged<Offset> onDatePositionChanged;
 
   final ValueChanged<Rect> onCropRectChanged;
+  final ValueChanged<Offset> onProceduralPositionChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -119,7 +124,9 @@ class PhotoEffectPreview extends StatelessWidget {
         Widget preview = editedPhoto;
 
         final bool overlayPositioning =
-            lightPositioningEnabled || datePositioningEnabled;
+            lightPositioningEnabled ||
+            datePositioningEnabled ||
+            proceduralPositioningKind != null;
 
         if (!overlayPositioning) {
           preview = InteractiveViewer(
@@ -130,6 +137,12 @@ class PhotoEffectPreview extends StatelessWidget {
         } else {
           final String message = datePositioningEnabled
               ? 'Tarihi taşımak için dokun veya sürükle'
+              : proceduralPositioningKind == ProceduralEffectKind.dust
+              ? 'Tozu taşımak için dokun veya sürükle'
+              : proceduralPositioningKind == ProceduralEffectKind.scratch
+              ? 'Çiziği taşımak için dokun veya sürükle'
+              : proceduralPositioningKind == ProceduralEffectKind.sunRay
+              ? 'Güneşi taşımak için dokun veya sürükle'
               : 'Işığı taşımak için dokun veya sürükle';
 
           preview = GestureDetector(
@@ -189,6 +202,11 @@ class PhotoEffectPreview extends StatelessWidget {
 
     if (lightPositioningEnabled) {
       onLightPositionChanged(normalized);
+      return;
+    }
+
+    if (proceduralPositioningKind != null) {
+      onProceduralPositionChanged(normalized);
     }
   }
 }

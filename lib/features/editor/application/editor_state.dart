@@ -1,6 +1,7 @@
 import '../../../domain/models/edit_recipe.dart';
 import '../../../domain/models/editor_session.dart';
 import 'edit_history_state.dart';
+import '../domain/procedural_effect_style.dart';
 
 const Object _unsetEditorStateValue = Object();
 
@@ -14,6 +15,7 @@ class EditorState {
     required this.isPositioningLight,
     required this.isPositioningDate,
     required this.isPositioningCrop,
+    required this.positioningEffect,
     required this.saveError,
     required this.lastSavedAt,
   });
@@ -31,6 +33,7 @@ class EditorState {
   final bool isPositioningLight;
   final bool isPositioningDate;
   final bool isPositioningCrop;
+  final ProceduralEffectKind? positioningEffect;
 
   final String? saveError;
   final DateTime? lastSavedAt;
@@ -44,6 +47,8 @@ class EditorState {
     bool? isPositioningLight,
     bool? isPositioningDate,
     bool? isPositioningCrop,
+    ProceduralEffectKind? positioningEffect,
+    bool clearPositioningEffect = false,
     Object? saveError = _unsetEditorStateValue,
     DateTime? lastSavedAt,
   }) {
@@ -56,6 +61,9 @@ class EditorState {
       isPositioningLight: isPositioningLight ?? this.isPositioningLight,
       isPositioningDate: isPositioningDate ?? this.isPositioningDate,
       isPositioningCrop: isPositioningCrop ?? this.isPositioningCrop,
+      positioningEffect: clearPositioningEffect
+          ? null
+          : positioningEffect ?? this.positioningEffect,
       saveError: identical(saveError, _unsetEditorStateValue)
           ? this.saveError
           : saveError as String?,
