@@ -116,9 +116,11 @@
   `addColumn` migration'ıyla, `Presets` tablosu `createTable` ile ekleniyor.
 - Preview/export ortak `EffectRenderSpec`, sabit `RenderLayer` sırası, normalize
   konum/crop, renk matematiği ve project/effect/variation seed hesabını kullanıyor.
-- Tarih katmanı çerçeveden sonra çiziliyor. Ortak renk fixture testi kanal başına
-  `1/255` toleransla geçiyor; tam widget/CPU renderer görüntü pixel-diff testi
-  henüz tamamlanmadı.
+- Tarih katmanı çerçeveden sonra çiziliyor. Gerçek Flutter repaint-boundary
+  preview raster'ı ile CPU export renk matematiği aynı fixture üzerinde
+  karşılaştırılıyor: maksimum kanal farkı `2/255`, ortalama fark `0,536/255`.
+  Tolerans, beş ardışık GPU renk filtresindeki 8-bit ara yuvarlama için açıkça
+  testte belgelenmiştir.
 - Bütün slider ve konum gesture'ları begin/commit/cancel transaction kullanıyor;
   100 ara slider değeri tek undo adımı testi geçiyor.
 - Dust, scratch ve sun-ray için altışar prosedürel stil, kalıcı varyasyon, ortak
@@ -146,7 +148,7 @@
   decode ettiği için 48/108 MP düşük bellek cihazlarında OOM riski sürüyor.
 - Standart/yüksek profilde decode aşamasında downsample yerine decode sonrasında
   resize yapılıyor.
-- Preview widget ile export çıktısının gerçek fixture görsel üzerinde uçtan uca
+- Crop/rotation/overlay/frame/date katmanlarını birlikte kapsayan uçtan uca
   pixel-diff/golden kanıtı ve istenen geniş widget/golden/integration matrisi eksik.
 - Android cihaz bağlı olmadığından kamera, MediaStore, paylaşım, process-death ve
   48/108 MP akışları çalışma zamanında doğrulanmadı.
