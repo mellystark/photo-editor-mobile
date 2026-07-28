@@ -8,6 +8,8 @@ import '../../../data/services/photo_import_service.dart';
 import '../../../data/services/device_settings_service.dart';
 import '../../../domain/models/imported_photo.dart';
 import '../../../data/repositories/project_repository.dart';
+import '../../../data/repositories/preset_repository.dart';
+import '../../../data/database/app_database.dart';
 import '../../../domain/models/editor_session.dart';
 
 class HomePage extends ConsumerStatefulWidget {
@@ -95,6 +97,19 @@ class _HomePageState extends ConsumerState<HomePage> {
     await _importPhoto(
       () => ref.read(photoImportServiceProvider).pickFromCamera(),
     );
+  }
+
+  Future<void> _openDraft(Project project) async {
+    try {
+      final EditorSession session = await ref
+          .read(projectRepositoryProvider)
+          .openDraft(project);
+      if (mounted) context.pushNamed('editor', extra: session);
+    } catch (error, stackTrace) {
+      debugPrint('Taslak açılamadı: $error');
+      debugPrintStack(stackTrace: stackTrace);
+      if (mounted) await _showImportError(error.toString());
+    }
   }
 
   Future<void> _importPhoto(
@@ -194,6 +209,8 @@ class _HomePageState extends ConsumerState<HomePage> {
   @override
   Widget build(BuildContext context) {
     final AsyncValue<int> draftCount = ref.watch(draftCountProvider);
+    final AsyncValue<List<Project>> drafts = ref.watch(draftsProvider);
+    final AsyncValue<List<Preset>> presets = ref.watch(customPresetsProvider);
     return Scaffold(
       appBar: AppBar(
         title: const Text(
@@ -283,13 +300,121 @@ class _HomePageState extends ConsumerState<HomePage> {
                   child: _LibraryCard(
                     icon: Icons.auto_awesome_outlined,
                     title: 'Presetler',
-                    value: '0',
+                    value: presets.when(
+                      data: (items) => items
+                          .where((item) => !item.isBuiltIn)
+                          .length
+                          .toString(),
+                      loading: () => '…',
+                      error: (_, _) => '!',
+                    ),
                     onTap: () {
                       context.pushNamed('presets');
                     },
                   ),
                 ),
               ],
+            ),
+            const SizedBox(height: 28),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Son Taslaklar',
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => context.pushNamed('projects'),
+                  child: const Text('Tümünü Gör'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            drafts.when(
+              loading: () => const Padding(
+                padding: EdgeInsets.symmetric(vertical: 24),
+                child: Center(child: CircularProgressIndicator()),
+              ),
+              error: (error, _) => Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    children: [
+                      const Text('Taslaklar yüklenemedi.'),
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        onPressed: () => ref.invalidate(draftsProvider),
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('Tekrar Dene'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              data: (items) {
+                if (items.isEmpty) {
+                  return Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        children: [
+                          const Icon(Icons.photo_outlined, size: 42),
+                          const SizedBox(height: 12),
+                          Text(
+                            'Henüz bir analog anın yok.',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          const SizedBox(height: 6),
+                          const Text(
+                            'Bir fotoğraf seçerek ilk düzenlemeni oluştur.',
+                            textAlign: TextAlign.center,
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }
+                return Column(
+                  children: [
+                    for (final Project project in items.take(3))
+                      Card(
+                        child: ListTile(
+                          minTileHeight: 72,
+                          leading: ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: Image.file(
+                              File(project.thumbnailImagePath),
+                              width: 52,
+                              height: 52,
+                              cacheWidth: 156,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) => const SizedBox(
+                                width: 52,
+                                height: 52,
+                                child: Icon(Icons.broken_image_outlined),
+                              ),
+                            ),
+                          ),
+                          title: Text(
+                            project.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          subtitle: Text(
+                            project.lastExportedAt == null
+                                ? 'Taslak'
+                                : 'Son çıktı mevcut',
+                          ),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => _openDraft(project),
+                        ),
+                      ),
+                  ],
+                );
+              },
             ),
           ],
         ),
