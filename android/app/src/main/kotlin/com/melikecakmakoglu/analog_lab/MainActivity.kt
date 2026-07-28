@@ -98,6 +98,92 @@ class MainActivity : FlutterActivity() {
                             }
                         }
                     }
+                    "renderOriginalExport" -> {
+                        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+                            result.error(
+                                "NATIVE_RENDER_UNAVAILABLE",
+                                "Orijinal tile export Android 11 veya üzerini gerektirir.",
+                                null,
+                            )
+                            return@setMethodCallHandler
+                        }
+                        val sourcePath = call.argument<String>("sourcePath")!!
+                        val outputPath = call.argument<String>("outputPath")!!
+                        val requestId = call.argument<String>("requestId")!!
+                        val projectId = call.argument<String>("projectId")!!
+                        val format = call.argument<String>("format")!!
+                        val jpegQuality = call.argument<Int>("jpegQuality")!!
+                        val recipe = call.argument<Map<*, *>>("recipe")!!
+                        val rawFile = File("$outputPath.rgba.tmp")
+                        exportExecutor.execute {
+                            try {
+                                val rendered = OriginalTileRenderer(this).render(
+                                    sourcePath = sourcePath,
+                                    outputPath = outputPath,
+                                    rawPath = rawFile.absolutePath,
+                                    recipeValues = recipe,
+                                    projectId = projectId,
+                                    format = format,
+                                    jpegQuality = jpegQuality,
+                                    isCancelled = {
+                                        cancelledExports.contains(requestId)
+                                    },
+                                    onProgress = {},
+                                )
+                                cancelledExports.remove(requestId)
+                                runOnUiThread {
+                                    result.success(
+                                        mapOf(
+                                            "width" to rendered.width,
+                                            "height" to rendered.height,
+                                        ),
+                                    )
+                                }
+                            } catch (error: CancellationException) {
+                                cancelledExports.remove(requestId)
+                                File(outputPath).delete()
+                                runOnUiThread {
+                                    result.error(
+                                        "CANCELLED",
+                                        "Dışa aktarma iptal edildi.",
+                                        null,
+                                    )
+                                }
+                            } catch (error: OutOfMemoryError) {
+                                cancelledExports.remove(requestId)
+                                File(outputPath).delete()
+                                runOnUiThread {
+                                    result.error(
+                                        "OUT_OF_MEMORY",
+                                        "Fotoğraf bu cihazın bellek sınırını aşıyor.",
+                                        null,
+                                    )
+                                }
+                            } catch (error: OriginalTileRenderer.InsufficientStorageException) {
+                                cancelledExports.remove(requestId)
+                                File(outputPath).delete()
+                                runOnUiThread {
+                                    result.error(
+                                        "NO_SPACE",
+                                        "Cihazda dışa aktarma için yeterli boş alan yok.",
+                                        null,
+                                    )
+                                }
+                            } catch (error: Exception) {
+                                cancelledExports.remove(requestId)
+                                File(outputPath).delete()
+                                runOnUiThread {
+                                    result.error(
+                                        "NATIVE_RENDER_ERROR",
+                                        error.localizedMessage,
+                                        null,
+                                    )
+                                }
+                            } finally {
+                                rawFile.delete()
+                            }
+                        }
+                    }
                     "cancelExport" -> {
                         cancelledExports.add(call.argument<String>("requestId")!!)
                         result.success(null)

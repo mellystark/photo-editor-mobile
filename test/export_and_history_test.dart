@@ -254,6 +254,18 @@ void main() {
       expect(spec.effectSeed('dust', 2), isNot(spec.effectSeed('dust', 3)));
     });
 
+    test('prosedürel koordinat hash çözünürlükten bağımsız ve sabittir', () {
+      final int seed = stableEffectSeed('project:dust:4');
+      expect(
+        coordinateEffectNoise(seed, 12, 29),
+        closeTo(0.16571577832368936, 1e-12),
+      );
+      expect(proceduralDustPointCount(0), 40);
+      expect(proceduralDustPointCount(1), 300);
+      expect(proceduralGrainPointCount(0), 900);
+      expect(proceduralGrainPointCount(1), 4500);
+    });
+
     test('efekt varyasyonları JSON roundtrip içinde korunur', () {
       final EditRecipe recipe = EditRecipe.initial().copyWith(
         dustVariation: 4,

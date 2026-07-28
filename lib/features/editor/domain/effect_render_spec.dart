@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'dart:ui';
 
 import '../../../domain/models/edit_recipe.dart';
@@ -105,13 +104,27 @@ Offset effectVariationOffset({
   required int variation,
   double maximumDelta = .04,
 }) {
-  final math.Random random = math.Random(
-    stableEffectSeed('$baseSeed:$effectId:$variation'),
-  );
+  final int seed = stableEffectSeed('$baseSeed:$effectId:$variation');
   return Offset(
-    (random.nextDouble() * 2 - 1) * maximumDelta,
-    (random.nextDouble() * 2 - 1) * maximumDelta,
+    (coordinateEffectNoise(seed, 1, 7) * 2 - 1) * maximumDelta,
+    (coordinateEffectNoise(seed, 3, 11) * 2 - 1) * maximumDelta,
   );
+}
+
+double coordinateEffectNoise(int seed, int x, int y) {
+  int value = (seed ^ (x * 0x1f123bb5) ^ (y * 0x5f356495)) & 0xffffffff;
+  value = (value ^ (value >>> 16)) & 0xffffffff;
+  value = (value * 0x045d9f3b) & 0xffffffff;
+  value = (value ^ (value >>> 16)) & 0xffffffff;
+  return (value & 0x7fffffff) / 0x7fffffff;
+}
+
+int proceduralGrainPointCount(double amount) {
+  return (900 + amount.clamp(0, 1) * 3600).round();
+}
+
+int proceduralDustPointCount(double amount) {
+  return (40 + amount.clamp(0, 1) * 260).round();
 }
 
 class EffectRgb {

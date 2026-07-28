@@ -256,3 +256,53 @@
 - Widget testi üç yeni ayar satırını; method-channel testleri store URL
   sözleşmesini ve feedback gövdesini doğruluyor.
 - `flutter analyze`, hedef testler ve Kotlin dahil debug APK derlemesi başarılı.
+
+## Native original tile renderer — 28 Temmuz 2026
+
+- Android 11+ orijinal kalite export artık Dart `image` tam decode yoluna
+  girmiyor.
+- Kotlin `BitmapRegionDecoder`, EXIF orientation + quarter-turn + gerçek crop
+  ters koordinat dönüşümüyle yalnız o anki kaynak bölgesini decode ediyor.
+- Tile boyutu cihaz memory class değerine göre 512/1024/2048 seçiliyor; her tile
+  işlendiğinde bitmap'ler `recycle` ediliyor.
+- Renk, sun ray, light leak, vinyet, global koordinatlı deterministic grain,
+  dust/scratch, frame ve en son date stamp tile üzerinde uygulanıyor.
+- Çıktı tam bitmap yerine uygulama cache'inde disk-backed RGBA `mmap` yüzeyine
+  yazılıyor. NDK C++ `AndroidBitmap_compress`, yüzeyi JPEG/PNG olarak callback
+  ile `.tmp` dosyasına akıtıyor; başarıdan sonra mevcut atomik rename ve
+  MediaStore hattı devam ediyor.
+- İptal, decode/OOM/native encode hata kodları ve hem RGBA hem encoded yarım
+  dosya cleanup'ı mevcut akışa bağlandı.
+- Android 10 ve altındaki cihazlarda bellek güvenli NDK encoder API'si olmadığı
+  için orijinal profil açık bir Türkçe uyumluluk mesajı verir; standart ve yüksek
+  profiller native downsample hattında çalışmaya devam eder.
+- CMake/NDK üç ABI için debug APK derlemesi başarılı. Fiziksel 48/108 MP bellek
+  kanıtı için kesin matris `DEVICE_TESTS.md` içine eklendi.
+
+## Native entegrasyon sonrası final doğrulama — 28 Temmuz 2026
+
+- `flutter pub get`: başarılı.
+- `dart format .`: 57 dosya, değişiklik yok.
+- `flutter analyze`: başarılı, `No issues found`.
+- `flutter test`: başarılı, 78/78.
+- `flutter build apk --debug`: başarılı.
+- Debug APK: `build/app/outputs/flutter-apk/app-debug.apk`,
+  `193.015.800` bayt,
+  SHA-256 `3220E3A41AAEBCDBA2FD7F05EF46BB537E533B14E8D33A67B5D7709E23B73C59`.
+- Zipalign `-P 16`: başarılı.
+- `libanalog_lab_native.so` arm64-v8a ve x86_64 LOAD segmentleri `0x4000`;
+  64-bit ELF 16 KB page-size uyumlu. Armeabi-v7a 32-bit ABI `0x1000` olup
+  16 KB cihaz ABI kapsamına girmez.
+- Merged manifest: geniş medya okuma/yönetim izni yok; legacy yazma izni yalnız
+  `maxSdkVersion=28`.
+- Bağlı Android cihaz/emülatör yok; Windows, Chrome ve Edge bulundu. Bu nedenle
+  integration/device MediaStore, kamera ve 48/108 MP runtime profili manuel
+  cihaz matrisinde kaldı.
+- `android/key.properties` ve kök `key.properties` yok. Güvenli signing kuralı
+  gereği release AAB üretilmedi.
+- Grain/dust/scratch noktaları ve sun-ray variation offset artık preview,
+  standart/yüksek CPU export ve native original exportta aynı ortak
+  `coordinateEffectNoise(project/effect/variation, x, y)` matematiğinden
+  üretiliyor. Dust/scratch scale, rotation ve X/Y transformları preview ve
+  export rendererlarına bağlandı; deterministic goldenlar yenilenip tekrar
+  karşılaştırıldı.

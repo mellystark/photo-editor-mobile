@@ -1012,6 +1012,10 @@ class PhotoEffectLayer extends StatelessWidget {
                     painter: _DustScratchPainter(
                       dust: true,
                       amount: recipe.dustOpacity,
+                      scale: recipe.dustScale,
+                      rotation: recipe.dustRotation,
+                      x: recipe.dustOffsetX,
+                      y: recipe.dustOffsetY,
                       seed: stableEffectSeed(
                         '$grainSeed:${recipe.dustId}:${recipe.dustVariation}',
                       ),
@@ -1026,6 +1030,10 @@ class PhotoEffectLayer extends StatelessWidget {
                     painter: _DustScratchPainter(
                       dust: false,
                       amount: recipe.scratchOpacity,
+                      scale: recipe.scratchScale,
+                      rotation: recipe.scratchRotation,
+                      x: recipe.scratchOffsetX,
+                      y: recipe.scratchOffsetY,
                       seed: stableEffectSeed(
                         '$grainSeed:${recipe.scratchId}:${recipe.scratchVariation}',
                       ),
@@ -1105,43 +1113,70 @@ class _DustScratchPainter extends CustomPainter {
   const _DustScratchPainter({
     required this.dust,
     required this.amount,
+    required this.scale,
+    required this.rotation,
+    required this.x,
+    required this.y,
     required this.seed,
   });
 
   final bool dust;
   final double amount;
+  final double scale;
+  final double rotation;
+  final double x;
+  final double y;
   final int seed;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final math.Random random = math.Random(seed);
     final Paint paint = Paint()
       ..color = Colors.white.withValues(alpha: amount * .65)
       ..strokeWidth = math.max(1, size.shortestSide / 900);
     final int count = dust
-        ? (40 + amount * 260).round()
+        ? proceduralDustPointCount(amount)
         : (3 + amount * 18).round();
+    final double radians = rotation * math.pi / 180;
+    final Offset center = Offset(x * size.width, y * size.height);
+    Offset transform(Offset point) {
+      final double dx = (point.dx - size.width / 2) * scale;
+      final double dy = (point.dy - size.height / 2) * scale;
+      return Offset(
+        center.dx + dx * math.cos(radians) - dy * math.sin(radians),
+        center.dy + dx * math.sin(radians) + dy * math.cos(radians),
+      );
+    }
+
     for (int index = 0; index < count; index++) {
       if (dust) {
-        canvas.drawCircle(
+        final Offset point = transform(
           Offset(
-            random.nextDouble() * size.width,
-            random.nextDouble() * size.height,
+            coordinateEffectNoise(seed, index, 11) * size.width,
+            coordinateEffectNoise(seed, index, 29) * size.height,
           ),
-          .5 + random.nextDouble() * size.shortestSide / 350,
+        );
+        canvas.drawCircle(
+          point,
+          .5 + coordinateEffectNoise(seed, index, 47) * size.shortestSide / 350,
           paint,
         );
       } else {
-        final double x = random.nextDouble() * size.width;
-        final double start = random.nextDouble() * size.height * .25;
-        canvas.drawLine(
-          Offset(x, start),
+        final double lineX =
+            coordinateEffectNoise(seed, index, 71) * size.width;
+        final Offset start = transform(
           Offset(
-            x + random.nextDouble() * 4 - 2,
-            size.height * (.7 + random.nextDouble() * .3),
+            lineX,
+            coordinateEffectNoise(seed, index, 89) * size.height / 3,
           ),
-          paint,
         );
+        final Offset end = transform(
+          Offset(
+            lineX - 3,
+            size.height -
+                coordinateEffectNoise(seed, index, 107) * size.height / 3,
+          ),
+        );
+        canvas.drawLine(start, end, paint);
       }
     }
   }
@@ -1150,6 +1185,10 @@ class _DustScratchPainter extends CustomPainter {
   bool shouldRepaint(covariant _DustScratchPainter oldDelegate) {
     return dust != oldDelegate.dust ||
         amount != oldDelegate.amount ||
+        scale != oldDelegate.scale ||
+        rotation != oldDelegate.rotation ||
+        x != oldDelegate.x ||
+        y != oldDelegate.y ||
         seed != oldDelegate.seed;
   }
 }
@@ -1650,28 +1689,18 @@ class _GrainPainter extends CustomPainter {
       return;
     }
 
-    final int effectiveSeed =
-        (seed ^ size.width.round() ^ (size.height.round() << 12)) & 0x7fffffff;
-
-    final math.Random random = math.Random(effectiveSeed);
-
-    final double area = size.width * size.height;
-
-    final int pointCount = ((area / 180) * (0.30 + normalizedAmount * 0.70))
-        .round()
-        .clamp(180, 4500)
-        .toInt();
+    final int pointCount = proceduralGrainPointCount(normalizedAmount);
 
     final List<Offset> darkPoints = [];
     final List<Offset> lightPoints = [];
 
     for (int index = 0; index < pointCount; index++) {
       final Offset point = Offset(
-        random.nextDouble() * size.width,
-        random.nextDouble() * size.height,
+        coordinateEffectNoise(seed, index, 11) * size.width,
+        coordinateEffectNoise(seed, index, 29) * size.height,
       );
 
-      if (random.nextBool()) {
+      if (coordinateEffectNoise(seed, index, 47) < .5) {
         darkPoints.add(point);
       } else {
         lightPoints.add(point);

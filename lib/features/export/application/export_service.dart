@@ -106,19 +106,42 @@ class ExportService {
         };
       }
       _throwIfCancelled(cancellationToken);
-      final Map<String, Object> rendered =
-          await compute<Map<String, Object>, Map<String, Object>>(
-            _renderExport,
-            <String, Object>{
-              'sourcePath': renderSourcePath,
-              'outputPath': temporaryPath,
-              'recipe': renderRecipe,
-              'projectId': projectId,
-              'format': options.format.name,
-              'maxLongEdge': options.quality.maxLongEdge ?? 0,
-              'jpegQuality': options.quality.jpegQuality,
-            },
+      late final Map<String, Object> rendered;
+      if (Platform.isAndroid && options.quality == ExportQuality.original) {
+        final String requestId =
+            '${DateTime.now().microsecondsSinceEpoch}_${projectId.hashCode}';
+        cancellationToken?.attach(() {
+          _channel.invokeMethod<void>('cancelExport', <String, Object>{
+            'requestId': requestId,
+          });
+        });
+        try {
+          rendered = await _renderAndroidOriginal(
+            sourcePath: source.path,
+            outputPath: temporaryPath,
+            recipe: recipe,
+            projectId: projectId,
+            format: options.format,
+            jpegQuality: options.quality.jpegQuality,
+            requestId: requestId,
           );
+        } finally {
+          cancellationToken?.detach();
+        }
+      } else {
+        rendered = await compute<Map<String, Object>, Map<String, Object>>(
+          _renderExport,
+          <String, Object>{
+            'sourcePath': renderSourcePath,
+            'outputPath': temporaryPath,
+            'recipe': renderRecipe,
+            'projectId': projectId,
+            'format': options.format.name,
+            'maxLongEdge': options.quality.maxLongEdge ?? 0,
+            'jpegQuality': options.quality.jpegQuality,
+          },
+        );
+      }
       if (preparedSourcePath != null) {
         await _deleteIfExists(preparedSourcePath);
         preparedSourcePath = null;
@@ -170,6 +193,12 @@ class ExportService {
             ? 'Fotoğraf bu cihazın bellek sınırını aşıyor. Daha düşük kaliteyi deneyin.'
             : error.code == 'DECODE_ERROR'
             ? 'Fotoğraf dosyası bozuk veya desteklenmeyen bir biçimde.'
+            : error.code == 'NATIVE_RENDER_ERROR'
+            ? 'Fotoğrafın orijinal çözünürlüklü bölümleri işlenemedi. '
+                  'Dosyanın bozuk olmadığını kontrol edin.'
+            : error.code == 'NATIVE_RENDER_UNAVAILABLE'
+            ? 'Orijinal çözünürlük Android 11 veya üzerindeki cihazlarda '
+                  'kullanılabilir.'
             : error.code == 'CANCELLED'
             ? 'Dışa aktarma iptal edildi.'
             : error.code == 'METADATA_ERROR'
@@ -232,6 +261,37 @@ class ExportService {
         ),
       _ => throw const ExportException(
         'Android görüntü hazırlayıcı geçersiz bir sonuç döndürdü.',
+      ),
+    };
+  }
+
+  Future<Map<String, Object>> _renderAndroidOriginal({
+    required String sourcePath,
+    required String outputPath,
+    required EditRecipe recipe,
+    required String projectId,
+    required ExportFormat format,
+    required int jpegQuality,
+    required String requestId,
+  }) async {
+    final Object? response = await _channel
+        .invokeMethod<Object?>('renderOriginalExport', <String, Object>{
+          'sourcePath': sourcePath,
+          'outputPath': outputPath,
+          'requestId': requestId,
+          'projectId': projectId,
+          'recipe': recipe.toJson(),
+          'format': format.name,
+          'jpegQuality': jpegQuality,
+        });
+    return switch (response) {
+      <Object?, Object?>{
+        'width': final int width,
+        'height': final int height,
+      } =>
+        <String, Object>{'width': width, 'height': height},
+      _ => throw const ExportException(
+        'Android tile renderer geçersiz bir sonuç döndürdü.',
       ),
     };
   }
@@ -447,16 +507,25 @@ void _applyVignette(img.Image image, double intensity) {
 
 void _applyGrain(img.Image image, double intensity, String seedSource) {
   if (intensity <= 0) return;
-  final math.Random random = math.Random(
-    stableEffectSeed('${stableEffectSeed(seedSource)}:grain:0'),
-  );
-  final double strength = intensity * 34;
-  for (final img.Pixel pixel in image) {
-    final double noise = (random.nextDouble() - 0.5) * strength;
-    pixel
-      ..r = (pixel.r + noise).clamp(0, 255)
-      ..g = (pixel.g + noise).clamp(0, 255)
-      ..b = (pixel.b + noise).clamp(0, 255);
+  final int seed = stableEffectSeed('${stableEffectSeed(seedSource)}:grain:0');
+  final int count = proceduralGrainPointCount(intensity);
+  for (int index = 0; index < count; index++) {
+    final int x = (coordinateEffectNoise(seed, index, 11) * image.width)
+        .floor()
+        .clamp(0, image.width - 1);
+    final int y = (coordinateEffectNoise(seed, index, 29) * image.height)
+        .floor()
+        .clamp(0, image.height - 1);
+    final bool light = coordinateEffectNoise(seed, index, 47) >= .5;
+    img.fillCircle(
+      image,
+      x: x,
+      y: y,
+      radius: math.max(1, image.width ~/ 1800),
+      color: light
+          ? img.ColorRgba8(255, 255, 255, (28 * intensity).round())
+          : img.ColorRgba8(0, 0, 0, (40 * intensity).round()),
+    );
   }
 }
 
@@ -466,18 +535,30 @@ void _applyDustAndScratch(
   String seedSource,
 ) {
   final int baseSeed = stableEffectSeed(seedSource);
-  final math.Random dustRandom = math.Random(
-    stableEffectSeed('$baseSeed:${recipe.dustId}:${recipe.dustVariation}'),
+  final int dustSeed = stableEffectSeed(
+    '$baseSeed:${recipe.dustId}:${recipe.dustVariation}',
   );
   if (recipe.dustId != null && recipe.dustOpacity > 0) {
-    final int count = (image.width * image.height / 18000 * recipe.dustOpacity)
-        .round()
-        .clamp(8, 1600);
+    final int count = proceduralDustPointCount(recipe.dustOpacity);
+    final double angle = recipe.dustRotation * math.pi / 180;
+    final double centerX = recipe.dustOffsetX * image.width;
+    final double centerY = recipe.dustOffsetY * image.height;
     for (int i = 0; i < count; i++) {
-      final int x = dustRandom.nextInt(image.width);
-      final int y = dustRandom.nextInt(image.height);
+      final double baseX = coordinateEffectNoise(dustSeed, i, 11) * image.width;
+      final double baseY =
+          coordinateEffectNoise(dustSeed, i, 29) * image.height;
+      final double dx = (baseX - image.width / 2) * recipe.dustScale;
+      final double dy = (baseY - image.height / 2) * recipe.dustScale;
+      final int x = (centerX + dx * math.cos(angle) - dy * math.sin(angle))
+          .round();
+      final int y = (centerY + dx * math.sin(angle) + dy * math.cos(angle))
+          .round();
+      if (x < 0 || x >= image.width || y < 0 || y >= image.height) continue;
       final int radius =
-          1 + dustRandom.nextInt(math.max(2, image.width ~/ 700 + 1));
+          1 +
+          (coordinateEffectNoise(dustSeed, i, 47) *
+                  math.max(2, image.width ~/ 700 + 1))
+              .floor();
       img.fillCircle(
         image,
         x: x,
@@ -493,22 +574,39 @@ void _applyDustAndScratch(
     }
   }
   if (recipe.scratchId != null && recipe.scratchOpacity > 0) {
-    final math.Random scratchRandom = math.Random(
-      stableEffectSeed(
-        '$baseSeed:${recipe.scratchId}:${recipe.scratchVariation}',
-      ),
+    final int scratchSeed = stableEffectSeed(
+      '$baseSeed:${recipe.scratchId}:${recipe.scratchVariation}',
     );
     final int count = (3 + recipe.scratchOpacity * 18).round();
+    final double angle = recipe.scratchRotation * math.pi / 180;
+    final double centerX = recipe.scratchOffsetX * image.width;
+    final double centerY = recipe.scratchOffsetY * image.height;
+    Offset transform(double x, double y) {
+      final double dx = (x - image.width / 2) * recipe.scratchScale;
+      final double dy = (y - image.height / 2) * recipe.scratchScale;
+      return Offset(
+        centerX + dx * math.cos(angle) - dy * math.sin(angle),
+        centerY + dx * math.sin(angle) + dy * math.cos(angle),
+      );
+    }
+
     for (int i = 0; i < count; i++) {
-      final int x = scratchRandom.nextInt(image.width);
+      final double x = coordinateEffectNoise(scratchSeed, i, 71) * image.width;
+      final Offset start = transform(
+        x,
+        coordinateEffectNoise(scratchSeed, i, 89) * image.height / 3,
+      );
+      final Offset end = transform(
+        x - 3,
+        image.height -
+            coordinateEffectNoise(scratchSeed, i, 107) * image.height / 3,
+      );
       img.drawLine(
         image,
-        x1: x,
-        y1: scratchRandom.nextInt(math.max(1, image.height ~/ 3)),
-        x2: (x + scratchRandom.nextInt(7) - 3).clamp(0, image.width - 1),
-        y2:
-            image.height -
-            scratchRandom.nextInt(math.max(1, image.height ~/ 3)),
+        x1: start.dx.round().clamp(0, image.width - 1),
+        y1: start.dy.round().clamp(0, image.height - 1),
+        x2: end.dx.round().clamp(0, image.width - 1),
+        y2: end.dy.round().clamp(0, image.height - 1),
         color: img.ColorRgba8(
           245,
           235,
