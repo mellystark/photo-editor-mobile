@@ -5,10 +5,16 @@ import '../domain/models/editor_session.dart';
 import '../features/editor/presentation/editor_page.dart';
 import '../features/home/presentation/home_page.dart';
 import '../features/projects/presentation/projects_page.dart';
+import '../features/presets/presentation/presets_page.dart';
+import '../features/onboarding/presentation/onboarding_page.dart';
+import '../features/settings/application/settings_store.dart';
+import '../features/settings/presentation/privacy_page.dart';
+import '../features/settings/presentation/settings_page.dart';
 
 final GoRouter appRouter = GoRouter(
-  initialLocation: '/',
+  initialLocation: '/launch',
   routes: [
+    GoRoute(path: '/launch', builder: (context, state) => const _LaunchPage()),
     GoRoute(
       path: '/',
       name: 'home',
@@ -17,11 +23,31 @@ final GoRouter appRouter = GoRouter(
       },
     ),
     GoRoute(
+      path: '/onboarding',
+      name: 'onboarding',
+      builder: (context, state) => const OnboardingPage(),
+    ),
+    GoRoute(
+      path: '/settings',
+      name: 'settings',
+      builder: (context, state) => const SettingsPage(),
+    ),
+    GoRoute(
+      path: '/privacy',
+      name: 'privacy',
+      builder: (context, state) => const PrivacyPage(),
+    ),
+    GoRoute(
       path: '/projects',
       name: 'projects',
       builder: (context, state) {
         return const ProjectsPage();
       },
+    ),
+    GoRoute(
+      path: '/presets',
+      name: 'presets',
+      builder: (context, state) => const PresetsPage(),
     ),
     GoRoute(
       path: '/editor',
@@ -40,6 +66,32 @@ final GoRouter appRouter = GoRouter(
     ),
   ],
 );
+
+class _LaunchPage extends StatefulWidget {
+  const _LaunchPage();
+
+  @override
+  State<_LaunchPage> createState() => _LaunchPageState();
+}
+
+class _LaunchPageState extends State<_LaunchPage> {
+  @override
+  void initState() {
+    super.initState();
+    _route();
+  }
+
+  Future<void> _route() async {
+    final bool completed = await const SettingsStore().isOnboardingCompleted();
+    if (!mounted) return;
+    context.goNamed(completed ? 'home' : 'onboarding');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return const Scaffold(body: Center(child: CircularProgressIndicator()));
+  }
+}
 
 class _MissingPhotoPage extends StatelessWidget {
   const _MissingPhotoPage();

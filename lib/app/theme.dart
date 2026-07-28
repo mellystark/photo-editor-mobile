@@ -3,14 +3,15 @@ import 'package:flutter/material.dart';
 abstract final class AppTheme {
   static ThemeData get light {
     final colorScheme = ColorScheme.fromSeed(
-      seedColor: const Color(0xFF7B5C45),
-      brightness: Brightness.light,
+      seedColor: const Color(0xFFFF9F43),
+      brightness: Brightness.dark,
+      surface: const Color(0xFF211F1C),
     );
 
     return ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
-      scaffoldBackgroundColor: const Color(0xFFF8F4EE),
+      scaffoldBackgroundColor: const Color(0xFF171614),
       appBarTheme: const AppBarTheme(
         centerTitle: false,
         elevation: 0,

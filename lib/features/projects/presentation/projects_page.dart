@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../data/database/app_database.dart';
 import '../../../data/repositories/project_repository.dart';
+import '../../../data/services/stored_export_service.dart';
 import '../../../domain/models/editor_session.dart';
 
 class ProjectsPage extends ConsumerWidget {
@@ -66,6 +67,12 @@ class ProjectsPage extends ConsumerWidget {
                     onDelete: () {
                       _confirmAndDeleteProject(context, ref, project);
                     },
+                    onRename: () => _renameProject(context, ref, project),
+                    onDuplicate: () => _duplicateProject(context, ref, project),
+                    onExport: () => _openProject(context, ref, project),
+                    onShare: project.lastExportPath == null
+                        ? null
+                        : () => _shareLastExport(context, project),
                   );
                 },
               ),
@@ -166,6 +173,85 @@ class ProjectsPage extends ConsumerWidget {
       ).showSnackBar(SnackBar(content: Text('Taslak silinemedi: $error')));
     }
   }
+
+  Future<void> _renameProject(
+    BuildContext context,
+    WidgetRef ref,
+    Project project,
+  ) async {
+    final TextEditingController input = TextEditingController(
+      text: project.title,
+    );
+    final String? name = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Taslağı yeniden adlandır'),
+        content: TextField(
+          controller: input,
+          autofocus: true,
+          maxLength: 80,
+          decoration: const InputDecoration(labelText: 'Proje adı'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (input.text.trim().isNotEmpty) {
+                Navigator.pop(dialogContext, input.text);
+              }
+            },
+            child: const Text('Kaydet'),
+          ),
+        ],
+      ),
+    );
+    input.dispose();
+    if (name == null || !context.mounted) return;
+    await ref.read(projectRepositoryProvider).renameDraft(project, name);
+  }
+
+  Future<void> _duplicateProject(
+    BuildContext context,
+    WidgetRef ref,
+    Project project,
+  ) async {
+    try {
+      await ref.read(projectRepositoryProvider).duplicateDraft(project);
+      if (context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Taslak kopyalandı.')));
+      }
+    } catch (error, stackTrace) {
+      debugPrint('Taslak kopyalanamadı: $error');
+      debugPrintStack(stackTrace: stackTrace);
+      if (context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Taslak kopyalanamadı: $error')));
+      }
+    }
+  }
+
+  Future<void> _shareLastExport(BuildContext context, Project project) async {
+    try {
+      await const StoredExportService().share(
+        project.lastExportPath!,
+        project.lastExportFormat ?? 'JPEG',
+      );
+    } catch (error, stackTrace) {
+      debugPrint('Son çıktı paylaşılamadı: $error');
+      debugPrintStack(stackTrace: stackTrace);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Son çıktı paylaşılamadı: $error')),
+        );
+      }
+    }
+  }
 }
 
 class _ProjectCard extends StatelessWidget {
@@ -173,11 +259,19 @@ class _ProjectCard extends StatelessWidget {
     required this.project,
     required this.onOpen,
     required this.onDelete,
+    required this.onRename,
+    required this.onDuplicate,
+    required this.onExport,
+    required this.onShare,
   });
 
   final Project project;
   final VoidCallback onOpen;
   final VoidCallback onDelete;
+  final VoidCallback onRename;
+  final VoidCallback onDuplicate;
+  final VoidCallback onExport;
+  final VoidCallback? onShare;
 
   @override
   Widget build(BuildContext context) {
@@ -217,13 +311,74 @@ class _ProjectCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        if (project.recipeJson != '{}' &&
+                            project.recipeJson.trim().isNotEmpty)
+                          const Chip(
+                            visualDensity: VisualDensity.compact,
+                            label: Text('Düzenlendi'),
+                          ),
+                        if (project.lastExportedAt != null)
+                          Chip(
+                            visualDensity: VisualDensity.compact,
+                            label: Text(
+                              '${project.lastExportFormat ?? 'Çıktı'} • '
+                              '${project.lastExportWidth ?? 0}×'
+                              '${project.lastExportHeight ?? 0}',
+                            ),
+                          ),
+                      ],
+                    ),
                   ],
                 ),
               ),
-              IconButton(
-                tooltip: 'Taslağı sil',
-                onPressed: onDelete,
-                icon: const Icon(Icons.delete_outline),
+              PopupMenuButton<String>(
+                tooltip: 'Taslak işlemleri',
+                onSelected: (value) {
+                  switch (value) {
+                    case 'open':
+                      onOpen();
+                    case 'rename':
+                      onRename();
+                    case 'duplicate':
+                      onDuplicate();
+                    case 'export':
+                      onExport();
+                    case 'share':
+                      onShare?.call();
+                    case 'delete':
+                      onDelete();
+                  }
+                },
+                itemBuilder: (_) => [
+                  const PopupMenuItem(value: 'open', child: Text('Aç')),
+                  const PopupMenuItem(
+                    value: 'rename',
+                    child: Text('Yeniden Adlandır'),
+                  ),
+                  const PopupMenuItem(
+                    value: 'duplicate',
+                    child: Text('Kopyala'),
+                  ),
+                  const PopupMenuItem(
+                    value: 'export',
+                    child: Text('Dışa Aktar'),
+                  ),
+                  PopupMenuItem(
+                    value: 'share',
+                    enabled: onShare != null,
+                    child: Text(
+                      onShare == null
+                          ? 'Paylaşmak için önce dışa aktar'
+                          : 'Son Çıktıyı Paylaş',
+                    ),
+                  ),
+                  const PopupMenuItem(value: 'delete', child: Text('Sil')),
+                ],
               ),
             ],
           ),

@@ -2,7 +2,9 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:drift/drift.dart';
 import 'package:path/path.dart' as p;
+import 'package:uuid/uuid.dart';
 
 import '../../domain/models/imported_photo.dart';
 import '../database/app_database.dart';
@@ -30,9 +32,10 @@ final draftsProvider = StreamProvider<List<Project>>((ref) {
 });
 
 class ProjectRepository {
-  const ProjectRepository(this._database);
+  ProjectRepository(this._database, {Uuid uuid = const Uuid()}) : _uuid = uuid;
 
   final AppDatabase _database;
+  final Uuid _uuid;
 
   /// İçe aktarılan fotoğraftan yeni bir taslak oluşturur.
   Future<void> createDraft(ImportedPhoto photo) async {
@@ -128,6 +131,120 @@ class ProjectRepository {
         'Düzenlenecek taslak veritabanında bulunamadı.',
       );
     }
+  }
+
+  Future<void> renameDraft(Project project, String requestedTitle) async {
+    final String title = requestedTitle.trim();
+    if (title.isEmpty) {
+      throw const ProjectUpdateException('Proje adı boş bırakılamaz.');
+    }
+    final int changed = await _database.renameProject(
+      project.id,
+      title.length > 80 ? title.substring(0, 80) : title,
+      DateTime.now(),
+    );
+    if (changed != 1) {
+      throw const ProjectUpdateException('Taslak yeniden adlandırılamadı.');
+    }
+  }
+
+  Future<void> recordExport({
+    required String projectId,
+    required String path,
+    required String format,
+    required int width,
+    required int height,
+  }) async {
+    await _database.updateLastExport(
+      projectId: projectId,
+      path: path,
+      format: format,
+      width: width,
+      height: height,
+      exportedAt: DateTime.now(),
+    );
+  }
+
+  Future<Project> duplicateDraft(Project project) async {
+    final String newId = _uuid.v4();
+    final Directory sourceDirectory = File(project.originalImagePath).parent;
+    if (!await sourceDirectory.exists()) {
+      throw const ProjectFileException(
+        'Kopyalanacak proje dosyaları bulunamadı.',
+      );
+    }
+    final Directory destination = Directory(
+      p.join(sourceDirectory.parent.path, newId),
+    );
+    await destination.create(recursive: true);
+    try {
+      Future<String> copyPath(String sourcePath) async {
+        final File source = File(sourcePath);
+        if (!await source.exists()) {
+          throw ProjectFileException(
+            'Proje dosyası bulunamadı: ${p.basename(sourcePath)}',
+          );
+        }
+        return (await source.copy(
+          p.join(destination.path, p.basename(sourcePath)),
+        )).path;
+      }
+
+      final String original = await copyPath(project.originalImagePath);
+      final String preview = await copyPath(project.previewImagePath);
+      final String thumbnail = await copyPath(project.thumbnailImagePath);
+      final DateTime now = DateTime.now();
+      await _database.upsertProject(
+        ProjectsCompanion.insert(
+          id: newId,
+          title: '${project.title} Kopyası',
+          originalImagePath: original,
+          previewImagePath: preview,
+          thumbnailImagePath: thumbnail,
+          originalFileName: project.originalFileName,
+          imageWidth: project.imageWidth,
+          imageHeight: project.imageHeight,
+          recipeJson: Value(project.recipeJson),
+          createdAt: now,
+          updatedAt: now,
+          lastOpenedAt: now,
+        ),
+      );
+      return (await _database.findProjectById(newId))!;
+    } catch (_) {
+      if (await destination.exists()) {
+        await destination.delete(recursive: true);
+      }
+      rethrow;
+    }
+  }
+
+  Future<int> cleanupOrphans({
+    Duration minimumAge = const Duration(hours: 24),
+    Directory? projectRoot,
+  }) async {
+    final List<Project> projects = await _database.getAllProjects();
+    final Directory? inferredRoot = projects.isEmpty
+        ? null
+        : File(projects.first.originalImagePath).parent.parent;
+    final Directory? root = projectRoot ?? inferredRoot;
+    if (root == null) return 0;
+    if (!await root.exists() || p.basename(root.path) != 'projects') return 0;
+    final Set<String> liveIds = projects.map((project) => project.id).toSet();
+    final DateTime threshold = DateTime.now().subtract(minimumAge);
+    int removed = 0;
+    await for (final FileSystemEntity entity in root.list()) {
+      final FileStat stat = await entity.stat();
+      if (stat.modified.isAfter(threshold)) continue;
+      if (entity is Directory && !liveIds.contains(p.basename(entity.path))) {
+        await entity.delete(recursive: true);
+        removed++;
+      } else if (entity is File && entity.path.endsWith('.tmp')) {
+        await entity.delete();
+        removed++;
+      }
+    }
+    return removed;
   }
 
   /// Taslağın veritabanı kaydını ve proje klasörünü siler.

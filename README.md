@@ -1,17 +1,22 @@
-# analog_lab
+# Analog Lab
 
-A new Flutter project.
+Android öncelikli, çevrimdışı vintage fotoğraf düzenleme uygulaması.
 
-## Getting Started
+Fotoğraflar yalnızca cihazda işlenir; uygulamada hesap, reklam, analytics veya
+sunucuya fotoğraf yükleme bulunmaz.
 
-This project is a starting point for a Flutter application.
+## Geliştirme
 
-A few resources to get you started if this is your first Flutter project:
+Gereksinimler: Flutter stable, Dart 3.11 veya üzeri ve Android SDK 36.
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+```powershell
+flutter pub get
+dart format .
+flutter analyze
+flutter test
+flutter build apk --debug
+```
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+Fiziksel cihaz senaryoları için `DEVICE_TESTS.md`, release imzalama için
+`RELEASE_SIGNING.md`, mağaza hazırlığı için `RELEASE_CHECKLIST.md` dosyasına
+bakın.

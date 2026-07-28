@@ -22,6 +22,12 @@ class PhotoImportService {
   final ImagePicker _picker;
   final Uuid _uuid;
 
+  Future<Directory> projectRootDirectory() async {
+    final Directory documentsDirectory =
+        await getApplicationDocumentsDirectory();
+    return Directory(p.join(documentsDirectory.path, 'projects'));
+  }
+
   /// Galeriyi açar ve seçilen fotoğrafı kalıcı klasöre aktarır.
   Future<ImportedPhoto?> pickFromGallery() async {
     final XFile? selectedFile = await _picker.pickImage(
@@ -35,6 +41,19 @@ class PhotoImportService {
     }
 
     return _persistPhoto(selectedFile);
+  }
+
+  /// Sistem kamera uygulamasını açar ve çekilen fotoğrafı aynı güvenli import
+  /// hattından geçirir.
+  Future<ImportedPhoto?> pickFromCamera() async {
+    final XFile? capturedFile = await _picker.pickImage(
+      source: ImageSource.camera,
+      requestFullMetadata: false,
+    );
+    if (capturedFile == null) {
+      return null;
+    }
+    return _persistPhoto(capturedFile);
   }
 
   /// Android, fotoğraf seçimi sırasında uygulamayı kapatmışsa
@@ -62,14 +81,9 @@ class PhotoImportService {
   }
 
   Future<ImportedPhoto> _persistPhoto(XFile selectedFile) async {
-    final Directory documentsDirectory =
-        await getApplicationDocumentsDirectory();
-
     final String projectId = _uuid.v4();
-
-    final Directory projectDirectory = Directory(
-      p.join(documentsDirectory.path, 'projects', projectId),
-    );
+    final Directory root = await projectRootDirectory();
+    final Directory projectDirectory = Directory(p.join(root.path, projectId));
 
     await projectDirectory.create(recursive: true);
 
