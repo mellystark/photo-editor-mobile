@@ -178,3 +178,25 @@
   Chrome ve Edge gösterdi.
 - Son doğrulama: `flutter analyze` temiz; `flutter test` 56/56 başarılı;
   `flutter build apk --debug` başarılı.
+
+## Görsel ve widget test genişletmesi — 28 Temmuz 2026 03:50
+
+- Dokuz deterministic golden baseline eklendi: home, küçük ekran, editor original,
+  preset, light+sun, dust+scratch, frame+date, crop overlay ve export success.
+  Baselinelar `--update-goldens` olmadan tekrar karşılaştırıldı ve geçti.
+- Golden PNG'ler görsel olarak incelendi. Frame+date çıktısında tarih katmanı
+  çerçevenin üstünde; light/sun çıktısında procedural katmanlar aktif; 320×568
+  home küçük ekran çıktısında taşma yok.
+- Export widget testleri rendering progress, iptal, ayrı hata kartı/tekrar dene
+  ve başarı ekranına yönlendirmeyi doğruluyor.
+- Editor widget testleri bütün kategori etiketlerini, disabled undo/redo,
+  önce/sonra semantics, dust/date/frame/crop kontrollerini ve tümünü sıfırla
+  onay iletişimini doğruluyor.
+- Settings widget testleri export/metadata/haptic/lisans/sürüm satırlarını,
+  metadata kalıcılığını ve onboarding'in üç sayfasını doğruluyor.
+- Draft widget testleri kart metadata/edited rozetini, altı menü eylemini,
+  export yokken disabled paylaşım açıklamasını ve silme onayını doğruluyor.
+- Repository testi duplicate işleminin yeni id, ayrı klasör ve bağımsız
+  original/preview/thumbnail dosyaları ürettiğini doğruluyor.
+- Son doğrulama: `flutter analyze` temiz; `flutter test` 72/72 başarılı;
+  `flutter build apk --debug` başarılı.
