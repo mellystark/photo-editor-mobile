@@ -71,7 +71,7 @@ android {
             signingConfig = if (signingPropertiesFile.exists()) {
                 signingConfigs.getByName("release")
             } else {
-                null
+                signingConfigs.getByName("debug")
             }
         }
     }

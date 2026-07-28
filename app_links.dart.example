@@ -1,0 +1,15 @@
+/// Analog Lab için herkese açık web bağlantıları.
+/// GITHUB_KULLANICI_ADINIZ bölümünü gerçek kullanıcı adınızla değiştirin.
+abstract final class AppLinks {
+  static const String _githubUsername = 'GITHUB_KULLANICI_ADINIZ';
+  static const String _repositoryName = 'analog-lab';
+  static const String siteBaseUrl =
+      'https://$_githubUsername.github.io/$_repositoryName';
+  static const String privacyPolicyUrl =
+      '$siteBaseUrl/privacy-policy.html';
+  static const String supportUrl = '$siteBaseUrl/support.html';
+  static const String playStoreUrl =
+      'https://play.google.com/store/apps/details?id=com.melikecakmakoglu.analog_lab';
+  static const String playStoreMarketUrl =
+      'market://details?id=com.melikecakmakoglu.analog_lab';
+}
